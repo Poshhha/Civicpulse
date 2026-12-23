@@ -1,6 +1,14 @@
 
 import logging
+import asyncio
+import os
+from contextlib import asynccontextmanager
+from starlette.concurrency import run_in_threadpool
+from pydantic import Field
+from backend import referrals
 from pathlib import Path
+from io import BytesIO
+from PIL import Image
 from uuid import UUID, uuid4
 from typing import Literal
 
@@ -38,13 +46,36 @@ logger = logging.getLogger(__name__)
 # APPLICATION CONFIGURATION
 # --------------------------------------------------
 
+async def mail_loop():
+    while True:
+        try:
+            if await run_in_threadpool(referrals.dispatch_one):
+                continue
+        except Exception as error:
+            logger.warning("Outbox worker unavailable (%s)", type(error).__name__)
+        await asyncio.sleep(5)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    worker = asyncio.create_task(mail_loop()) if os.getenv("CP_OUTBOX") == "1" else None
+    try:
+        yield
+    finally:
+        if worker:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="CivicPulse AI",
     description="Intelligent Civic Complaint Management System",
     version="1.0.0"
 )
 
 app.include_router(auth_router)
+app.include_router(referrals.router)
 app.include_router(ai_router)
 app.include_router(complaint_activity_router)
 
@@ -68,7 +99,7 @@ app.add_middleware(
 
 ROOT = Path(__file__).resolve().parents[1]
 
-UPLOAD_DIR = ROOT / "uploads" / "complaints"
+UPLOAD_DIR = Path(os.getenv("CP_STORAGE_ROOT", ROOT)) / "uploads" / "complaints"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 Category = Literal[
@@ -106,6 +137,9 @@ MAX_IMAGE_SIZE = 5 * 1024 * 1024
 
 class StatusUpdate(BaseModel):
     status: ComplaintStatus
+    approval: str | None = None
+    report_reviewed: bool = False
+    referral_note: str = Field('', max_length=1000)
 
 
 # --------------------------------------------------
@@ -123,6 +157,7 @@ def health():
         return {
             "status": "ok",
             "database": "connected",
+            "demo": os.getenv("CP_DEMO") == "1",
             "ai_ready": False
         }
 
@@ -169,10 +204,12 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
+                            category_state, detected_category, council_confirmed, is_demo,
                             created_at,
                             updated_at,
                             resolved_at
                         FROM complaints
+                        WHERE data_origin IN ('resident_submission','municipal_record','synthetic')
                         ORDER BY created_at DESC;
                     """)
 
@@ -192,11 +229,12 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
+                            category_state, detected_category, council_confirmed, is_demo,
                             created_at,
                             updated_at,
                             resolved_at
                         FROM complaints
-                        WHERE user_id = %s
+                        WHERE user_id = %s AND data_origin IN ('resident_submission','municipal_record')
                         ORDER BY created_at DESC;
                     """, (current_user["user_id"],))
 
@@ -237,7 +275,7 @@ def get_complaint(
                     cursor.execute("""
                         SELECT *
                         FROM complaints
-                        WHERE complaint_id = %s;
+                        WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');
                     """, (complaint_id,))
 
                 else:
@@ -245,7 +283,7 @@ def get_complaint(
                     cursor.execute("""
                         SELECT *
                         FROM complaints
-                        WHERE complaint_id = %s
+                        WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record')
                         AND user_id = %s;
                     """, (
                         complaint_id,
@@ -294,12 +332,12 @@ def get_complaint_photo(
             with connection.cursor(row_factory=dict_row) as cursor:
                 if current_user["role"] == "officer":
                     cursor.execute(
-                        "SELECT image_path FROM complaints WHERE complaint_id = %s;",
+                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record');",
                         (complaint_id,)
                     )
                 else:
                     cursor.execute(
-                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND user_id = %s;",
+                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND user_id = %s AND data_origin IN ('resident_submission','municipal_record');",
                         (complaint_id, current_user["user_id"])
                     )
                 row = cursor.fetchone()
@@ -311,7 +349,7 @@ def get_complaint_photo(
         raise HTTPException(status_code=404, detail="Complaint not found.")
 
     data, media_type = officer_workspace.read_photo(
-        complaint_id, row["image_path"], root=officer_workspace.ROOT
+        complaint_id, row["image_path"]
     )
     return Response(content=data, media_type=media_type, headers=officer_workspace.NO_CACHE)
 
@@ -323,9 +361,10 @@ def get_complaint_photo(
 
 @app.post("/api/complaints", status_code=201)
 async def create_complaint(
-    title: str = Form(...),
-    description: str = Form(...),
-    category: Category = Form(...),
+    title: str = Form("", max_length=120),
+    description: str = Form("", max_length=1000),
+    category: Category | None = Form(None),
+    sharing_consent: bool = Form(False),
 
     latitude: float | None = Form(None),
     longitude: float | None = Form(None),
@@ -341,17 +380,9 @@ async def create_complaint(
     )
 ):
 
-    if not title.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Complaint title cannot be empty."
-        )
-
-    if not description.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Complaint description cannot be empty."
-        )
+    if not description.strip() and image is None:
+        raise HTTPException(400, "Provide a photograph or description.")
+    title = title.strip() or description.strip().split("\n")[0][:100] or "Photo report"
 
     if (latitude is None) != (longitude is None):
         raise HTTPException(
@@ -373,6 +404,14 @@ async def create_complaint(
 
     if latitude is not None and not (5.0 <= latitude <= 5.7 and 100.0 <= longitude <= 100.7):
         raise HTTPException(400, 'Location is outside the supported Penang area.')
+    if latitude is not None and region is None and council is None:
+        # Broad local cues only. Avoid assigning the strait or perimeter.
+        if 5.27 <= latitude <= 5.47 and 100.21 <= longitude <= 100.335:
+            region = 'island'
+        elif 5.17 <= latitude <= 5.53 and 100.39 <= longitude <= 100.49:
+            region = 'mainland'
+    if region and not council:
+        council = {'island':'MBPP', 'mainland':'MBSP'}[region]
     if region is not None or council is not None:
         if latitude is None or (region, council) not in {('island', 'MBPP'), ('mainland', 'MBSP')}:
             raise HTTPException(400, 'Location and region/council must agree.')
@@ -408,6 +447,16 @@ async def create_complaint(
                     detail="Image must not exceed 5 MB."
                 )
 
+            try:
+                with Image.open(BytesIO(image_content)) as uploaded:
+                    if uploaded.format != {".jpg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[extension]:
+                        raise ValueError("Image format mismatch")
+                    uploaded.verify()
+                with Image.open(BytesIO(image_content)) as uploaded:
+                    uploaded.load()
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                raise HTTPException(400, "Invalid or damaged photograph.") from None
+
             filename = f"{complaint_id}{extension}"
 
             saved_image = UPLOAD_DIR / filename
@@ -416,6 +465,18 @@ async def create_complaint(
 
             image_path = f"uploads/complaints/{filename}"
 
+        # Save even if a local model cannot load. Explicit category is retained
+        # for legacy clients. New resident submissions use automatic review.
+        detected = None
+        state = 'legacy'
+        if category is None:
+            from backend.ai_service import classify_submission
+            photo = await run_in_threadpool(classify_submission, dict(
+                complaint_id=complaint_id, image_path=image_path, description=description, category=None))
+            detected = photo.get('category')
+            state = 'review'
+            if detected and not photo.get('review_required', True):
+                category, state = detected, 'suggested'
         # INSERT COMPLAINT WITH RESIDENT USER ID
 
         with get_connection() as connection:
@@ -437,13 +498,13 @@ async def create_complaint(
                         council,
                         image_path,
                         status,
-                        data_origin
+                        data_origin, category_state, detected_category, sharing_consent_at
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s,
                         %s, %s, %s, %s, %s,
                         'submitted',
-                        'resident_submission'
+                        'resident_submission', %s, %s, CASE WHEN %s THEN clock_timestamp() END
                     )
                     RETURNING *;
                     """,
@@ -458,17 +519,13 @@ async def create_complaint(
                         address,
                         region,
                         council,
-                        image_path
+                        image_path, state, detected, sharing_consent
                     )
                 )
 
                 new_complaint = cursor.fetchone()
 
-        logger.info(
-            "Complaint submitted by resident %s: %s",
-            current_user["user_id"],
-            complaint_id
-        )
+        logger.info("Resident complaint submitted.")
 
         return {
             "message": "Complaint submitted successfully.",
@@ -516,13 +573,17 @@ def update_complaint_status(
         with get_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
-                    "SELECT * FROM public.complaints WHERE complaint_id = %s FOR UPDATE;",
+                    "SELECT * FROM public.complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record') FOR UPDATE;",
                     (complaint_id,),
                 )
                 current = cursor.fetchone()
                 if current is None:
                     raise HTTPException(404, "Complaint not found.")
 
+                if update.approval is not None or update.report_reviewed:
+                    if update.status != 'in_progress':
+                        raise HTTPException(409, 'Approval requires In Progress.')
+                    referrals.enqueue(cursor, current, current_user, update)
                 changed = current['status'] != update.status
                 updated_complaint = current
                 if changed:

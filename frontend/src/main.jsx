@@ -1,9 +1,13 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import './styles/tokens.css';
 import './styles/global.css';
+import './styles/light-theme.css';
+import { applyInitialTheme } from './components/ui/ThemeSwitcher';
+
+applyInitialTheme();
 
 import { I18nProvider, useI18n } from './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -12,23 +16,23 @@ import { ToastProvider } from './context/ToastContext';
 import LandingPage from './pages/public/LandingPage';
 import AuthPage from './pages/public/AuthPage';
 
-import ResidentLayout from './pages/resident/ResidentLayout';
-import ResidentDashboard from './pages/resident/ResidentDashboard';
-import ReportIssuePage from './pages/resident/ReportIssuePage';
-import MyComplaintsPage from './pages/resident/MyComplaintsPage';
-import ResidentComplaintDetailPage from './pages/resident/ResidentComplaintDetailPage';
-import ResidentProfilePage from './pages/resident/ResidentProfilePage';
-import ResidentHelpPage from './pages/resident/ResidentHelpPage';
+const ResidentLayout = lazy(() => import('./pages/resident/ResidentLayout'));
+const ResidentDashboard = lazy(() => import('./pages/resident/ResidentDashboard'));
+const ReportIssuePage = lazy(() => import('./pages/resident/ReportIssuePage'));
+const MyComplaintsPage = lazy(() => import('./pages/resident/MyComplaintsPage'));
+const ResidentComplaintDetailPage = lazy(() => import('./pages/resident/ResidentComplaintDetailPage'));
+const ResidentProfilePage = lazy(() => import('./pages/resident/ResidentProfilePage'));
+const ResidentHelpPage = lazy(() => import('./pages/resident/ResidentHelpPage'));
 
-import OfficerLayout from './pages/officer/OfficerLayout';
-import OfficerOverviewPage from './pages/officer/OfficerOverviewPage';
-import ComplaintManagementPage from './pages/officer/ComplaintManagementPage';
-import OfficerComplaintDetailPage from './pages/officer/OfficerComplaintDetailPage';
-import PriorityQueuePage from './pages/officer/PriorityQueuePage';
-import AiIntelligenceHubPage from './pages/officer/AiIntelligenceHubPage';
-import CivicRiskRadarPage from './pages/officer/CivicRiskRadarPage';
-import AnalyticsReportsPage from './pages/officer/AnalyticsReportsPage';
-import OfficerSettingsPage from './pages/officer/OfficerSettingsPage';
+const OfficerLayout = lazy(() => import('./pages/officer/OfficerLayout'));
+const OfficerOverviewPage = lazy(() => import('./pages/officer/OfficerOverviewPage'));
+const ComplaintManagementPage = lazy(() => import('./pages/officer/ComplaintManagementPage'));
+const OfficerComplaintDetailPage = lazy(() => import('./pages/officer/OfficerComplaintDetailPage'));
+const PriorityQueuePage = lazy(() => import('./pages/officer/PriorityQueuePage'));
+const CouncilReferralsPage = lazy(() => import('./pages/officer/CouncilReferralsPage'));
+const CivicRiskRadarPage = lazy(() => import('./pages/officer/CivicRiskRadarPage'));
+const AnalyticsReportsPage = lazy(() => import('./pages/officer/AnalyticsReportsPage'));
+const OfficerSettingsPage = lazy(() => import('./pages/officer/OfficerSettingsPage'));
 
 function RequireRole({ allowedRole, children }) {
   const { user, checkingSession } = useAuth();
@@ -62,7 +66,9 @@ function RequireRole({ allowedRole, children }) {
 }
 
 function AppRoutes() {
+  const { t } = useI18n();
   return (
+    <Suspense fallback={<div className="cp-card" role="status">{t('common.loading')}</div>}>
     <Routes>
       {/* Public */}
       <Route path="/" element={<LandingPage />} />
@@ -101,7 +107,8 @@ function AppRoutes() {
         <Route path="complaints" element={<ComplaintManagementPage />} />
         <Route path="complaints/:complaintId" element={<OfficerComplaintDetailPage />} />
         <Route path="priority-queue" element={<PriorityQueuePage />} />
-        <Route path="intelligence" element={<AiIntelligenceHubPage />} />
+        <Route path="intelligence" element={<Navigate to="/officer/complaints" replace />} />
+        <Route path="referrals" element={<CouncilReferralsPage />} />
         <Route path="radar" element={<CivicRiskRadarPage />} />
         <Route path="analytics" element={<AnalyticsReportsPage />} />
         <Route path="settings" element={<OfficerSettingsPage />} />
@@ -109,6 +116,7 @@ function AppRoutes() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
 
@@ -119,6 +127,7 @@ createRoot(document.getElementById('root')).render(
         <ToastProvider>
           <BrowserRouter>
             <AppRoutes />
+            {import.meta.env.VITE_DEMO === '1' && <div className="demo-flag">DEMO / Data rekaan / Local mail only</div>}
           </BrowserRouter>
         </ToastProvider>
       </AuthProvider>

@@ -1,0 +1,48 @@
+/* Existing dark tokens remain untouched. Light palette only when selected. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-main: #f4f7fa;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-hover: #e5edf4;
+  --text-primary: #15283a;
+  --text-secondary: #41566a;
+  --text-muted: #52687a;
+  --border-default: #d4dfe8;
+  --border-subtle: #e2e8f0;
+  --border-strong: #a5b9ca;
+  --accent-cyan: #036b87;
+  --accent-teal: #087b72;
+  --accent-cyan-dim: #def1f7;
+  --accent-teal-dim: #d9f4ee;
+  --color-success: #167248;
+  --color-success-dim: #e2f6e9;
+  --color-warning: #89570a;
+  --color-warning-dim: #fff2d2;
+  --color-high: #9a4812;
+  --color-high-dim: #ffecdc;
+  --color-critical: #a32323;
+  --color-critical-dim: #fde9e9;
+  --color-info-dim: #e4f3ff;
+  --shadow-card: 0 2px 8px #17334e0b;
+  --shadow-elevated: 0 12px 32px #17334e19;
+}
+:root[data-theme="light"] .cp-topbar { background: #fffffff2; }
+:root[data-theme="light"] .cp-btn-primary { color: white; }
+:root[data-theme="light"] .cp-btn-danger,
+:root[data-theme="light"] .cp-badge-critical,
+:root[data-theme="light"] .cp-alert-error { color: var(--color-critical); }
+:root[data-theme="light"] .cp-badge-teal { color: var(--accent-teal); }
+:root[data-theme="light"] .cp-badge-success,
+:root[data-theme="light"] .cp-alert-success { color: var(--color-success); }
+:root[data-theme="light"] .cp-badge-warning,
+:root[data-theme="light"] .cp-alert-warning { color: var(--color-warning); }
+:root[data-theme="light"] .cp-badge-high { color: var(--color-high); }
+:root[data-theme="light"] .cp-alert-info { color: #075985; }
+:root[data-theme="light"] .cp-empty { background: var(--bg-elevated); }
+:root[data-theme="light"] .cp-skeleton { background: linear-gradient(90deg,#e2e8f0 25%,#f8fafc 50%,#e2e8f0 75%); background-size: 200% 100%; }
+:root[data-theme="light"] .leaflet-container { background: #e6edf2; }
+:root[data-theme="light"] .cp-map-dark .leaflet-tile-pane { filter: none; }
+:root[data-theme="light"] .leaflet-control-attribution { background: #fffE !important; }
+:root[data-theme="light"] .cp-lang-btn.active { color: var(--text-primary); }

@@ -21,13 +21,15 @@ class PatternFinder:
     def __init__(self,model,metadata,encoder):
         self.model=model; self.meta=metadata; self.encoder=encoder; self.cfg=metadata['config']; self.compat=metadata['compatibility']; self.threshold=metadata['threshold']
         if not 0<=self.threshold<=1: raise ValueError('Invalid threshold')
-    def find(self,new_complaint,candidates):
+    def find(self,new_complaint,candidates, *, live_at=None):
         from collections import Counter
         import numpy as np
         from .pattern_finder.features import normalize,parse_time,gate,features,FEATURES
         from .pattern_finder.grouping import complete_link
         try: current=normalize(new_complaint)
         except (ValueError,TypeError,OverflowError) as e: return {'status':'insufficient_evidence','reason':str(e),'related_complaints':[],'groups':[],'nearby_complaints':[]}
+        # Historical callers see only records available at report time.
+        cutoff = parse_time(live_at if live_at is not None else current['created_at'])
         excluded=Counter(); eligible=[]; seen={current['complaint_id']}; history=[]
         for candidate in candidates or []:
             try: r=normalize(candidate)
@@ -35,11 +37,11 @@ class PatternFinder:
             rid=r['complaint_id']
             if rid in seen: excluded['duplicate_or_self']+=1; continue
             seen.add(rid)
-            if parse_time(r['created_at'])>parse_time(current['created_at']): excluded['future']+=1; continue
+            if parse_time(r['created_at']) > cutoff: excluded['future']+=1; continue
             reason=gate(current,r,self.cfg)
             if reason:
                 excluded[reason]+=1
-                if reason=='previously_resolved':
+                if reason=='previously_resolved' and parse_time(r['created_at']) <= parse_time(current['created_at']):
                     from .pattern_finder.features import geometry
                     d,h=geometry(current,r)
                     if d<=50 and h<=365*24: history.append(rid)
@@ -68,7 +70,7 @@ class PatternFinder:
         if accepted: result['status']='potential_relationships_found'
         return result
 
-def find_related_complaints(new_complaint,candidates):
+def find_related_complaints(new_complaint,candidates, *, live_at=None):
     path=Path(__file__).resolve().parents[1]/'models/pattern_finder/pattern_model.joblib'
     if not path.exists(): return {'status':'model_unavailable','reason':'Train the MiniLM pair classifier first.','related_complaints':[],'groups':[],'nearby_complaints':[]}
-    return load_engine(str(path)).find(new_complaint,candidates)
+    return load_engine(str(path)).find(new_complaint,candidates,live_at=live_at)

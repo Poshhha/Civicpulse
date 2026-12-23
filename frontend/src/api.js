@@ -24,7 +24,7 @@ function clearExpiredSession(response, token) {
   if (response.status === 401 && token && getToken() === token) logout();
 }
 
-async function apiRequest(endpoint, options = {}, authenticated = true) {
+export async function apiRequest(endpoint, options = {}, authenticated = true) {
   const headers = {
     ...(options.headers || {}),
   };
@@ -44,6 +44,7 @@ async function apiRequest(endpoint, options = {}, authenticated = true) {
     headers,
   });
 
+  if (response.ok && endpoint.endsWith('.pdf')) return response.blob();
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {

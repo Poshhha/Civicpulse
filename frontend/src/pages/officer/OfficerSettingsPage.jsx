@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Alert } from '../../components/ui/Card';
+import MailSettings from '../../components/ui/MailSettings';
 import LanguageSwitcher from '../../components/ui/LanguageSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
@@ -45,6 +46,7 @@ export default function OfficerSettingsPage() {
         </div>
       </Card>
 
+      <MailSettings />
       <Alert variant="info">{t('common.disclaimerAcademic')}</Alert>
     </div>
   );

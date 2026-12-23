@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
+import ThemeSwitcher from '../ui/ThemeSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../context/ToastContext';
@@ -131,7 +132,7 @@ export default function PortalShell({
             type="button"
             className="cp-nav-item"
             onClick={handleLogout}
-            style={{ color: '#fca5a5' }}
+            style={{ color: 'var(--color-critical)' }}
             title={collapsed ? t('nav.logout') : undefined}
           >
             <LogOut size={18} style={{ flexShrink: 0 }} />
@@ -167,6 +168,7 @@ export default function PortalShell({
                 <span>{refreshing ? t('common.refreshing') : t('common.refresh')}</span>
               </button>
             )}
+            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
         </header>

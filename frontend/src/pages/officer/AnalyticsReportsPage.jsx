@@ -13,7 +13,6 @@ import {
 } from 'recharts';
 import {
   fetchOfficerAnalytics,
-  fetchNycReferenceStats,
   exportComplaintsCsv,
 } from '../../api';
 import { Card, StatCard, Alert, EmptyState, Skeleton } from '../../components/ui/Card';
@@ -32,7 +31,6 @@ export default function AnalyticsReportsPage() {
   const [status, setStatus] = useState('all');
 
   const [analytics, setAnalytics] = useState(null);
-  const [nycRef, setNycRef] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -49,14 +47,9 @@ export default function AnalyticsReportsPage() {
       category,
       status,
     };
-    Promise.all([
-      fetchOfficerAnalytics(params, controller.signal),
-      fetchNycReferenceStats(controller.signal).catch(() => null),
-    ])
-      .then(([ana, nyc]) => {
-        if (controller.signal.aborted) return;
-        setAnalytics(ana);
-        if (nyc) setNycRef(nyc);
+    fetchOfficerAnalytics(params, controller.signal)
+      .then((ana) => {
+        if (!controller.signal.aborted) setAnalytics(ana);
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err.message || 'Analytics unavailable.');
@@ -66,6 +59,7 @@ export default function AnalyticsReportsPage() {
       });
     return () => controller.abort();
   }, [days, region, council, category, status]);
+
 
   async function handleExport() {
     setExporting(true);
@@ -106,9 +100,6 @@ export default function AnalyticsReportsPage() {
     ? Object.entries(analytics.by_council || {}).map(([k, v]) => ({ name: k, count: v }))
     : [];
 
-  const nycCategories = nycRef?.priority_evidence?.categories
-    ? Object.entries(nycRef.priority_evidence.categories)
-    : [];
 
   return (
     <div className="cp-stack-lg">
@@ -207,10 +198,10 @@ export default function AnalyticsReportsPage() {
               <div style={{ width: '100%', height: 230 }}>
                 <ResponsiveContainer>
                   <AreaChart data={analytics.timeline}>
-                    <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: '#111e2e', border: '1px solid #25364a', borderRadius: 8 }} />
+                    <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                    <XAxis dataKey="date" stroke="var(--text-muted)" fontSize={11} />
+                    <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--bg-card)', border: '1px solid #25364a', borderRadius: 8 }} />
                     <Area name={t('common.count')} type="monotone" dataKey="count" stroke="#22d3ee" fill="rgba(34,211,238,0.22)" />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -227,10 +218,10 @@ export default function AnalyticsReportsPage() {
               <div style={{ width: '100%', height: 230 }}>
                 <ResponsiveContainer>
                   <BarChart data={categoryData}>
-                    <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: '#111e2e', border: '1px solid #25364a', borderRadius: 8 }} />
+                    <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} />
+                    <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--bg-card)', border: '1px solid #25364a', borderRadius: 8 }} />
                     <Bar name={t('common.count')} dataKey="count" fill="#14b8a6" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -247,10 +238,10 @@ export default function AnalyticsReportsPage() {
               <div style={{ width: '100%', height: 230 }}>
                 <ResponsiveContainer>
                   <BarChart data={statusData}>
-                    <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: '#111e2e', border: '1px solid #25364a', borderRadius: 8 }} />
+                    <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} />
+                    <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--bg-card)', border: '1px solid #25364a', borderRadius: 8 }} />
                     <Bar name={t('common.count')} dataKey="count" fill="#38bdf8" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -265,10 +256,10 @@ export default function AnalyticsReportsPage() {
               <div style={{ width: '100%', height: 230 }}>
                 <ResponsiveContainer>
                   <BarChart data={priorityData}>
-                    <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: '#111e2e', border: '1px solid #25364a', borderRadius: 8 }} />
+                    <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={11} />
+                    <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--bg-card)', border: '1px solid #25364a', borderRadius: 8 }} />
                     <Bar name={t('common.count')} dataKey="count" fill="#f59e0b" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -285,10 +276,10 @@ export default function AnalyticsReportsPage() {
               <div style={{ width: '100%', height: 210 }}>
                 <ResponsiveContainer>
                   <BarChart data={councilData}>
-                    <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
-                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: '#111e2e', border: '1px solid #25364a', borderRadius: 8 }} />
+                    <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={12} />
+                    <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--bg-card)', border: '1px solid #25364a', borderRadius: 8 }} />
                     <Bar name={t('common.count')} dataKey="count" fill="#22d3ee" radius={[6, 6, 0, 0]} barSize={54} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -313,47 +304,6 @@ export default function AnalyticsReportsPage() {
         </div>
       </div>
 
-      {/* External Historical Reference — NYC 311 */}
-      <Card
-        title={t('officer.nycSectionTitle')}
-        subtitle={t('officer.nycDisclaimer')}
-      >
-        <div className="cp-stack-md">
-          <Alert variant="warning">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Info size={16} />
-              <span>{t('officer.nycDisclaimer')}</span>
-            </div>
-          </Alert>
-
-          {nycCategories.length === 0 ? (
-            <EmptyState title={t('common.noData')} />
-          ) : (
-            <div className="cp-table-wrap">
-              <table className="cp-table">
-                <thead>
-                  <tr>
-                    <th>{t('officer.filterCategory')}</th>
-                    <th>{t('officer.nycCount')}</th>
-                    <th>{t('officer.nycMedian')}</th>
-                    <th>{t('officer.nycP90')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nycCategories.map(([cat, stats]) => (
-                    <tr key={cat}>
-                      <td>{formatCategory(cat)}</td>
-                      <td className="cp-mono">{stats.n}</td>
-                      <td className="cp-mono">{formatNumber(stats.p50_hours, 2)} h</td>
-                      <td className="cp-mono">{formatNumber(stats.p90_hours, 2)} h</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </Card>
     </div>
   );
 }

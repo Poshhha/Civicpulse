@@ -157,126 +157,6 @@ export default function OfficerOverviewPage() {
         />
       </div>
 
-      {/* Charts Row 1 */}
-      <div className="cp-grid-2">
-        <Card title={t('officer.chartTrendTitle')}>
-          {loading ? (
-            <Skeleton height={230} />
-          ) : metrics.trendChart.length === 0 ? (
-            <EmptyState title={t('common.noData')} />
-          ) : (
-            <div style={{ width: '100%', height: 240 }}>
-              <ResponsiveContainer>
-                <AreaChart data={metrics.trendChart}>
-                  <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
-                  <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{
-                      background: '#111e2e',
-                      border: '1px solid #25364a',
-                      borderRadius: 8,
-                      color: '#f1f5f9',
-                    }}
-                  />
-                  <Area type="monotone" dataKey="count" stroke="#22d3ee" fill="rgba(34,211,238,0.2)" strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-
-        <Card title={t('officer.chartCategoryTitle')}>
-          {loading ? (
-            <Skeleton height={230} />
-          ) : metrics.categoryChart.length === 0 ? (
-            <EmptyState title={t('common.noData')} />
-          ) : (
-            <div style={{ width: '100%', height: 240 }}>
-              <ResponsiveContainer>
-                <BarChart data={metrics.categoryChart} layout="vertical" margin={{ left: 20 }}>
-                  <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                  <XAxis type="number" stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={11} width={125} />
-                  <Tooltip
-                    contentStyle={{
-                      background: '#111e2e',
-                      border: '1px solid #25364a',
-                      borderRadius: 8,
-                      color: '#f1f5f9',
-                    }}
-                  />
-                  <Bar dataKey="value" fill="#14b8a6" radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-      </div>
-
-      {/* Charts Row 2 */}
-      <div className="cp-grid-2">
-        <Card title={t('officer.chartStatusTitle')}>
-          {loading ? (
-            <Skeleton height={220} />
-          ) : metrics.statusChart.length === 0 ? (
-            <EmptyState title={t('common.noData')} />
-          ) : (
-            <div style={{ width: '100%', height: 220 }}>
-              <ResponsiveContainer>
-                <PieChart>
-                  <Pie
-                    data={metrics.statusChart}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={52}
-                    outerRadius={82}
-                    paddingAngle={3}
-                  >
-                    {metrics.statusChart.map((entry, idx) => (
-                      <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      background: '#111e2e',
-                      border: '1px solid #25364a',
-                      borderRadius: 8,
-                      color: '#f1f5f9',
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-
-        <Card title={t('officer.chartCouncilTitle')}>
-          {loading ? (
-            <Skeleton height={220} />
-          ) : (
-            <div style={{ width: '100%', height: 220 }}>
-              <ResponsiveContainer>
-                <BarChart data={metrics.councilChart}>
-                  <CartesianGrid stroke="#1e2d40" strokeDasharray="3 3" />
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
-                  <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{
-                      background: '#111e2e',
-                      border: '1px solid #25364a',
-                      borderRadius: 8,
-                      color: '#f1f5f9',
-                    }}
-                  />
-                  <Bar dataKey="count" fill="#22d3ee" radius={[6, 6, 0, 0]} barSize={56} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-      </div>
-
       {/* Priority Preview + Recent Submissions */}
       <div className="cp-grid-2" style={{ alignItems: 'start' }}>
         <Card
@@ -299,7 +179,7 @@ export default function OfficerOverviewPage() {
               {metrics.topPriority.map(({ record, snapshot }) => (
                 <Link
                   key={record.complaint_id}
-                  to={`/officer/complaints/${record.complaint_id}`}
+                  to={`/officer/complaints/${record.complaint_id}?module=priority`}
                   className="cp-card-elevated"
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit' }}
                 >
@@ -357,6 +237,128 @@ export default function OfficerOverviewPage() {
         </Card>
       </div>
 
+      <details className="cp-stack-md"><summary className="cp-btn cp-btn-secondary">{t("nav.analyticsReports")}</summary>
+      {/* Charts Row 1 */}
+      <div className="cp-grid-2">
+        <Card title={t('officer.chartTrendTitle')}>
+          {loading ? (
+            <Skeleton height={230} />
+          ) : metrics.trendChart.length === 0 ? (
+            <EmptyState title={t('common.noData')} />
+          ) : (
+            <div style={{ width: '100%', height: 240 }}>
+              <ResponsiveContainer>
+                <AreaChart data={metrics.trendChart}>
+                  <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                  <XAxis dataKey="date" stroke="var(--text-muted)" fontSize={11} />
+                  <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--bg-card)',
+                      border: '1px solid #25364a',
+                      borderRadius: 8,
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <Area type="monotone" dataKey="count" stroke="#22d3ee" fill="rgba(34,211,238,0.2)" strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card title={t('officer.chartCategoryTitle')}>
+          {loading ? (
+            <Skeleton height={230} />
+          ) : metrics.categoryChart.length === 0 ? (
+            <EmptyState title={t('common.noData')} />
+          ) : (
+            <div style={{ width: '100%', height: 240 }}>
+              <ResponsiveContainer>
+                <BarChart data={metrics.categoryChart} layout="vertical" margin={{ left: 20 }}>
+                  <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                  <XAxis type="number" stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                  <YAxis type="category" dataKey="name" stroke="var(--text-muted)" fontSize={11} width={125} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--bg-card)',
+                      border: '1px solid #25364a',
+                      borderRadius: 8,
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <Bar dataKey="value" fill="#14b8a6" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Charts Row 2 */}
+      <div className="cp-grid-2">
+        <Card title={t('officer.chartStatusTitle')}>
+          {loading ? (
+            <Skeleton height={220} />
+          ) : metrics.statusChart.length === 0 ? (
+            <EmptyState title={t('common.noData')} />
+          ) : (
+            <div style={{ width: '100%', height: 220 }}>
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie
+                    data={metrics.statusChart}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={52}
+                    outerRadius={82}
+                    paddingAngle={3}
+                  >
+                    {metrics.statusChart.map((entry, idx) => (
+                      <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--bg-card)',
+                      border: '1px solid #25364a',
+                      borderRadius: 8,
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card title={t('officer.chartCouncilTitle')}>
+          {loading ? (
+            <Skeleton height={220} />
+          ) : (
+            <div style={{ width: '100%', height: 220 }}>
+              <ResponsiveContainer>
+                <BarChart data={metrics.councilChart}>
+                  <CartesianGrid stroke="var(--border-default)" strokeDasharray="3 3" />
+                  <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={12} />
+                  <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--bg-card)',
+                      border: '1px solid #25364a',
+                      borderRadius: 8,
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <Bar dataKey="count" fill="#22d3ee" radius={[6, 6, 0, 0]} barSize={56} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      </details>
       {/* Hotspot Preview */}
       <Card
         title={t('officer.hotspotPreviewTitle')}

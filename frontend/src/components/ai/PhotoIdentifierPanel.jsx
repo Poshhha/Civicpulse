@@ -2,7 +2,6 @@ import React from 'react';
 import { Camera, CheckCircle2, AlertTriangle, HelpCircle, ShieldAlert } from 'lucide-react';
 import { Alert, Card } from '../ui/Card';
 import { CategoryBadge } from '../ui/Badge';
-import PhotoViewer from '../ui/PhotoViewer';
 import { useI18n } from '../../i18n';
 import { formatScore } from '../../utils/formatters';
 
@@ -33,7 +32,7 @@ export default function PhotoIdentifierPanel({ data, record }) {
   const evidence = Array.isArray(data.visual_evidence) ? data.visual_evidence : [];
   const reviewReasons = Array.isArray(data.review_reasons) ? data.review_reasons : [];
   const agreed =
-    imagePred?.category && textPred?.category
+    !data.image_out_of_scope && !data.text_out_of_scope && imagePred?.category && textPred?.category
       ? imagePred.category === textPred.category
       : null;
 
@@ -50,17 +49,7 @@ export default function PhotoIdentifierPanel({ data, record }) {
         </Alert>
       )}
 
-      <div className="cp-grid-2" style={{ alignItems: 'start' }}>
-        <Card title={t('officer.evidencePhotoTitle')}>
-          <PhotoViewer
-            complaintId={record.complaint_id}
-            hasPhoto={Boolean(record.image_path)}
-            mode="officer"
-            maxHeight={300}
-            alt={record.title}
-          />
-        </Card>
-
+      <div>
         <Card title={t('ai.photoTitle')} subtitle={t('ai.scoreDisclaimer')}>
           <div className="cp-stack-sm">
             <div className="cp-card-elevated cp-flex-between">
@@ -131,7 +120,9 @@ export default function PhotoIdentifierPanel({ data, record }) {
       </div>
 
       {/* Visual Evidence */}
-      <Card title={t('ai.visualEvidenceTitle')}>
+      <Card title={t('ai.visualEvidenceTitle')} subtitle={t('ai.unverified')}>
+        <details>
+          <summary>{t('ai.observations')} ({evidence.length})</summary>
         {evidence.length === 0 ? (
           <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{t('common.noData')}</p>
         ) : (
@@ -167,6 +158,7 @@ export default function PhotoIdentifierPanel({ data, record }) {
             })}
           </div>
         )}
+        </details>
       </Card>
 
       {reviewReasons.length > 0 && (

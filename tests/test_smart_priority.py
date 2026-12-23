@@ -22,3 +22,17 @@ def test_context():
     a=assess_priority(row(),as_of=NOW,pattern={'status':'potential_relationships_found','related_complaints':[match,match,synth]},comeback={'recurrence_status':'potential_recurrence'})
     assert a['score_components']['related_reports']==3 and a['score_components']['possible_recurrence']==10
     assert abs(sum(a['score_components'].values())-a['score'])<1e-6
+
+
+def test_bilingual_reported_risks_and_waiting():
+    for description, level in [
+        ('Small pothole', 'low'), ('Small pothole depan sekolah', 'medium'),
+        ('Jalan tak boleh lalu', 'high'), ('Air masuk rumah', 'high'),
+        ('Air naik laju, budak terperangkap', 'critical'),
+        ('Water rising very fast', 'critical'), ('Tak ada orang terperangkap', 'low'),
+    ]:
+        result = assess(description=description)
+        assert result['level'] == level
+        assert sum(result['score_components'].values()) == result['score']
+    assert assess(title='Wires sparking')['level'] == 'critical'
+    assert assess(created_at=NOW-timedelta(days=14, minutes=30))['waiting_hours'] == 336.5

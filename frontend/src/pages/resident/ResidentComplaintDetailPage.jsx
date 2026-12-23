@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, MapPin, CheckCircle2 } from 'lucide-react';
-import { fetchComplaint } from '../../api';
+import { apiRequest, fetchComplaint } from '../../api';
 import { Card, Alert, Skeleton } from '../../components/ui/Card';
 import { StatusBadge, CategoryBadge } from '../../components/ui/Badge';
 import PhotoViewer from '../../components/ui/PhotoViewer';
@@ -74,6 +74,15 @@ export default function ResidentComplaintDetailPage() {
             <h2 style={{ fontSize: 22 }}>{complaint.title}</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <CategoryBadge category={complaint.category} />
+              {complaint.category_state === 'suggested' && !['resolved','rejected'].includes(complaint.status) && (
+                <button className="cp-btn cp-btn-secondary cp-btn-sm" onClick={async()=>{
+                  try { setComplaint(await apiRequest('/api/review/'+complaintId+'/dispute',{method:'POST'})); }
+                  catch (err) { setError(err.message); }
+                }}>{lang==='ms'?'Cadangan AI salah':'Incorrect AI suggestion'}</button>
+              )}
+              {complaint.category_state === 'review' && complaint.detected_category && (
+                <span>{lang==='ms'?'Cadangan AI':'AI suggestion'} - {t('categories.'+complaint.detected_category)}</span>
+              )}
               <StatusBadge status={complaint.status} />
               <span className="cp-badge cp-badge-neutral">
                 {formatRegion(complaint.region)} {complaint.council ? `· ${complaint.council}` : ''}

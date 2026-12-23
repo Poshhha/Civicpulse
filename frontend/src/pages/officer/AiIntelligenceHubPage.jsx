@@ -16,7 +16,7 @@ import { useI18n } from '../../i18n';
 import { formatDateTime, getSnapshotState } from '../../utils/formatters';
 
 export default function AiIntelligenceHubPage() {
-  const { records, snapshots, snapshotMap, complaintLookup, error } = useOutletContext();
+  const { records, snapshots, snapshotMap, complaintLookup, loading, error } = useOutletContext();
   const { t, lang, formatAiStatus } = useI18n();
 
   const features = [
@@ -24,29 +24,29 @@ export default function AiIntelligenceHubPage() {
       title: t('ai.photoTitle'),
       icon: Camera,
       desc: t('ai.photoSummary'),
-      actionTo: '/officer/complaints',
-      actionLabel: t('nav.complaintManagement'),
+      actionTo: '/officer/complaints?module=photo',
+      actionLabel: t('ai.chooseComplaint'),
     },
     {
       title: t('ai.patternTitle'),
       icon: Network,
       desc: t('ai.patternSummary'),
-      actionTo: '/officer/complaints',
-      actionLabel: t('nav.complaintManagement'),
+      actionTo: '/officer/complaints?module=pattern',
+      actionLabel: t('ai.chooseComplaint'),
     },
     {
       title: t('ai.rootCauseTitle'),
       icon: SearchCheck,
       desc: t('ai.rootSummary'),
-      actionTo: '/officer/complaints',
-      actionLabel: t('nav.complaintManagement'),
+      actionTo: '/officer/complaints?module=root_cause',
+      actionLabel: t('ai.chooseComplaint'),
     },
     {
       title: t('ai.comebackTitle'),
       icon: History,
       desc: t('ai.comebackSummary'),
-      actionTo: '/officer/complaints',
-      actionLabel: t('nav.complaintManagement'),
+      actionTo: '/officer/complaints?module=comeback',
+      actionLabel: t('ai.chooseComplaint'),
     },
     {
       title: t('ai.priorityTitle'),
@@ -121,7 +121,7 @@ export default function AiIntelligenceHubPage() {
       </div>
 
       <Card title={t('officer.recentSnapshotsTitle')}>
-        {snapshots.length === 0 ? (
+        {loading ? <p role="status">{t('common.loading')}</p> : snapshots.length === 0 ? (
           <EmptyState title={t('common.noData')} />
         ) : (
           <div className="cp-stack-sm">
@@ -143,8 +143,8 @@ export default function AiIntelligenceHubPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <StatusBadge status={rec.status} />
-                    <PriorityBadge level={s.priority_level} score={s.priority_score} outdated={s.record_changed} />
-                    <AnalysisStateBadge state={s.record_changed ? 'outdated' : 'current'} />
+                    <PriorityBadge level={s.priority_level} score={s.priority_score} outdated={s.outdated} />
+                    <AnalysisStateBadge state={s.outdated ? 'outdated' : 'current'} />
                   </div>
                 </Link>
               );

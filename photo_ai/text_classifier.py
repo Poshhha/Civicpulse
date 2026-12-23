@@ -86,6 +86,19 @@ CATEGORY_DESCRIPTIONS["streetlight_out"] += ["Lampu jalan tidak menyala pada wak
 CATEGORY_DESCRIPTIONS["bad_odour"] += ["Bau busuk yang kuat datang dari kawasan ini.", "Bau kumbahan mengganggu penduduk."]
 NEGATIVE_DESCRIPTIONS += ["Longkang bersih dan air mengalir dengan baik.", "Lampu jalan berfungsi seperti biasa.", "Tiada kerosakan pada jalan ini.", "Saya membeli makanan di kedai.", "Saya sedang bercuti."]
 
+CATEGORY_DESCRIPTIONS["blocked_drain"] += [
+    "Air kotor bertakung dalam longkang dan tidak mengalir.",
+    "Drain tersumbat, air tak jalan dan banyak sampah.",
+    "Dirty stagnant water pooling inside the drain.",
+]
+CATEGORY_DESCRIPTIONS["flooding"] += ["Jalan banjir, water masuk rumah.", "Air bertakung atas jalan selepas hujan."]
+CATEGORY_DESCRIPTIONS["pothole"] += ["Lubang besar tengah jalan, motor susah lalu."]
+CATEGORY_DESCRIPTIONS["illegal_dumping"] += ["Orang buang sampah merata-rata tepi jalan."]
+CATEGORY_DESCRIPTIONS["streetlight_out"] += ["Lampu jalan tak hidup, street very dark."]
+CATEGORY_DESCRIPTIONS["bad_odour"] += ["Bau busuk sangat, smells like sewage."]
+NEGATIVE_DESCRIPTIONS += ["Tak ada masalah.", "Tiada bau busuk.", "No bad smell here."]
+
+
 class TextClassifier:
 
     
@@ -141,7 +154,7 @@ class TextClassifier:
             self._legacy_model = SentenceTransformer(LEGACY_MODEL_NAME, device="cpu")
         return self._legacy_model.encode(description, normalize_embeddings=True, convert_to_numpy=True).tolist()
 
-    def classify(self, description):
+    def classify(self, description, *, include_embedding=True):
 
         embedding = np.asarray(
             self._classification_embedding(description)
@@ -187,7 +200,7 @@ class TextClassifier:
                 category: round(score, 5)
                 for category, score in ranked
             },
-            "embedding": self.embed_text(description),
+            "embedding": self.embed_text(description) if include_embedding else None,
             "embedding_dimension": len(embedding),
             "out_of_scope": out_of_scope,
             "negative_matching_score": round(

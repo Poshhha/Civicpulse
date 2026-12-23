@@ -18,13 +18,15 @@ def build_evidence_payload(result):
 
     image = result.get("image_prediction")
 
-    if not image or result.get("image_out_of_scope"):
+    if not image or result.get("image_out_of_scope") or image["matching_score"] < 0.60:
         return None
 
     category_predictions = []
 
     for category, score in image["category_scores"].items():
 
+        if category not in CATEGORIES or not isfinite(score) or not 0 <= score <= 1:
+            raise ValueError("Invalid image category score")
         category_predictions.append({
             "category": category,
             "score": float(score)
@@ -107,7 +109,13 @@ def validate_output(result):
                 "Embedding is not normalized"
             )
 
+    if result["visual_evidence"]:
+        from .visual_evidence import CATEGORY_EVIDENCE, EVIDENCE_PROMPTS
+        image = result.get("image_prediction") or {}
+        allowed = set(CATEGORY_EVIDENCE.get(image.get("category"), ())) & EVIDENCE_PROMPTS.keys()
     for observation in result["visual_evidence"]:
+        if observation.get("label") not in allowed or observation.get("source") != "clip_zero_shot":
+            raise ValueError("Unsupported AI observation")
 
         score = observation["score"]
 

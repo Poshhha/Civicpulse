@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   ClipboardList,
   Flame,
-  BrainCircuit,
+  Send,
   Radar,
   BarChart3,
   Settings,
@@ -23,25 +23,43 @@ export default function OfficerLayout() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const request = useRef(null);
+  const refresh = useCallback(async (background = false) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    if (background !== true) setLoading(true);
     setError('');
     try {
       const [complaintsRes, snapshotsRes] = await Promise.all([
-        fetchComplaints(),
-        fetchSnapshotSummaries().catch(() => []),
+        fetchComplaints(controller.signal),
+        fetchSnapshotSummaries(controller.signal).catch((err) => {
+          if (!controller.signal.aborted) setError(err.message);
+          return [];
+        }),
       ]);
+      if (controller.signal.aborted) return;
       setRecords(Array.isArray(complaintsRes) ? complaintsRes.filter(isLiveComplaint) : []);
       setSnapshots(Array.isArray(snapshotsRes) ? snapshotsRes : []);
     } catch (err) {
-      setError(err.message || 'Unable to load officer workspace data.');
+      if (!controller.signal.aborted) setError(err.message || 'Unable to load officer workspace data.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     refresh();
+    const update = () => {
+      if (!document.hidden) refresh(true);
+    };
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      request.current?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
   }, [refresh]);
 
   const snapshotMap = useMemo(() => {
@@ -64,7 +82,7 @@ export default function OfficerLayout() {
     { to: '/officer/overview', label: t('nav.overview'), icon: LayoutDashboard },
     { to: '/officer/complaints', label: t('nav.complaintManagement'), icon: ClipboardList },
     { to: '/officer/priority-queue', label: t('nav.priorityQueue'), icon: Flame },
-    { to: '/officer/intelligence', label: t('nav.aiIntelligence'), icon: BrainCircuit },
+    { to: '/officer/referrals', label: t('nav.referrals'), icon: Send },
     { to: '/officer/radar', label: t('nav.civicRiskRadar'), icon: Radar },
     { to: '/officer/analytics', label: t('nav.analyticsReports'), icon: BarChart3 },
     { to: '/officer/settings', label: t('nav.settings'), icon: Settings },
@@ -76,8 +94,8 @@ export default function OfficerLayout() {
       ? t('officer.managementTitle')
       : location.pathname.includes('/priority-queue')
         ? t('officer.priorityQueueTitle')
-        : location.pathname.includes('/intelligence')
-          ? t('officer.aiHubTitle')
+        : location.pathname.includes('/referrals')
+          ? t('nav.referrals')
           : location.pathname.includes('/radar')
             ? t('officer.radarTitle')
             : location.pathname.includes('/analytics')

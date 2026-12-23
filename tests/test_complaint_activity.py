@@ -43,6 +43,7 @@ def phase6_database():
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, resolved_at TIMESTAMPTZ
             );
         ''')
+        conn.execute((MIGRATION.parent / "investigation.sql").read_text(encoding="utf8"))
     return connect
 
 
@@ -179,3 +180,173 @@ def test_concurrent_updates_record_only_actual_transitions(cases, targets):
     if len(history) == 2:
         assert history[1]['previous_status'] == history[0]['new_status']
     assert client.get(path, headers=headers['owner']).json()['status'] == history[-1]['new_status']
+
+
+def test_live_officer_workflow(cases, monkeypatch, tmp_path):
+    """Exercise real authentication, inference and storage in the guarded test DB."""
+    from io import BytesIO
+    from secrets import token_urlsafe
+    from PIL import Image
+    from backend import ai_routes, officer_workspace, auth_routes
+
+    client, _, headers, _, connect = cases
+    for module in (ai_routes, officer_workspace, auth_routes):
+        monkeypatch.setattr(module, 'get_connection', connect)
+    folder = tmp_path / 'uploads' / 'complaints'
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(main, 'UPLOAD_DIR', folder)
+    monkeypatch.setattr(officer_workspace, 'ROOT', tmp_path)
+    with connect() as conn:
+        conn.execute((MIGRATION.parent / 'complaint_ai_snapshots.sql').read_text(encoding='utf8'))
+
+    def account(role):
+        payload = dict(email=f'{uuid4()}@example.test', password=token_urlsafe(20))
+        response = client.post('/api/auth/register', json=dict(payload, full_name='Validation User'))
+        assert response.status_code == 201 and response.json()['user']['role'] == 'resident'
+        if role == 'officer':
+            with connect() as conn:
+                conn.execute("UPDATE users SET role='officer' WHERE email=%s", (payload['email'],))
+        login = client.post('/api/auth/login', json=payload).json()
+        assert login['user']['role'] == role
+        return {'Authorization': 'Bearer ' + login['access_token']}
+
+    resident, officer = account('resident'), account('officer')
+    base = '/api/officer-workspace'
+    fields = dict(title='Test drain', description='Drain full of rubbish and stagnant water',
+                  category='blocked_drain', latitude=5.41574, longitude=100.33428,
+                  region='island', council='MBPP')
+    def submit(files=None, **changes):
+        response = client.post('/api/complaints', data=fields | changes, headers=resident, files=files)
+        assert response.status_code == 201
+        record = response.json()['complaint']
+        assert record['latitude'] == fields['latitude'] and record['council'] == 'MBPP'
+        return record['complaint_id']
+
+    def analysis(cid, method='POST'):
+        r = client.request(method, f'{base}/complaints/{cid}/analysis', headers=officer)
+        assert r.status_code == 200
+        return r.json()
+
+    bad = {'image': ('bad.png', b'broken', 'image/png')}
+    assert client.post('/api/complaints', data=fields, files=bad, headers=resident).status_code == 400
+    assert client.post('/api/complaints', data=fields | {'council': 'MBSP'}, headers=resident).status_code == 400
+    mainland = client.post('/api/complaints', headers=resident,
+                           data=fields | dict(region='mainland', council='MBSP', longitude=100.46))
+    assert mainland.json()['complaint']['council'] == 'MBSP'
+    uncertain = client.post('/api/complaints', headers=resident, data={
+        key: value for key, value in (fields | {'longitude': 100.36}).items() if key not in ('region', 'council')
+    }).json()['complaint']
+    assert uncertain['region'] is None and uncertain['council'] is None
+    assert client.post('/api/complaints', data=fields | {'latitude': 7}, headers=resident).status_code == 400
+    image = BytesIO()
+    Image.new('RGB', (80, 80), 'grey').save(image, format='PNG')
+    initial = submit({'image': ('test.png', image.getvalue(), 'image/png')})
+    path = '/api/complaints/' + initial
+    assert client.get(path + '/photo', headers=resident).content == image.getvalue()
+    assert client.get(path + '/photo', headers=headers['other']).status_code == 404
+    assert client.get(base + '/complaints/' + initial + '/photo', headers=officer).content == image.getvalue()
+    assert client.post(base + '/complaints/' + initial + '/analysis', headers=resident).status_code == 403
+    assert client.patch(path + '/status', headers=officer, json={'status':'resolved'}).status_code == 200
+    # Advance the fixture clock beyond the one-day reopening safeguard.
+    with connect() as conn:
+        conn.execute("""UPDATE complaints SET created_at=created_at-interval '4 days',
+                        resolved_at=resolved_at-interval '2 days' WHERE complaint_id=%s""", (initial,))
+    second = submit(longitude=100.33429)
+    first_run = analysis(second)
+    assert first_run['comeback_detector']['recurrence_status'] == 'potential_recurrence'
+    assert first_run['comeback_detector']['history_records'][0]['complaint_id'] == initial
+    assert not first_run['pattern_finder']['related_complaints']
+    assert not first_run['_snapshot']['outdated']
+    assert first_run['root_cause']['status'] != 'unavailable'
+    assert 'embedding' not in first_run['photo_identifier']['text_prediction']
+    assert analysis(second, 'GET')['smart_priority'] == first_run['smart_priority']
+    synthetic_id = uuid4()
+    with connect() as conn:
+        conn.execute("""INSERT INTO complaints
+            (complaint_id,user_id,title,description,category,latitude,longitude,status,data_origin)
+            SELECT %s,user_id,title,description,category,latitude,longitude,status,'synthetic'
+            FROM complaints WHERE complaint_id=%s""", (synthetic_id, second))
+    assert client.get(f'/api/complaints/{synthetic_id}', headers=officer).status_code == 404
+    assert client.get(f'/api/complaints/{synthetic_id}/notes', headers=officer).status_code == 404
+    assert str(synthetic_id) not in client.get('/api/complaints', headers=resident).text
+    assert not analysis(second, 'GET')['_snapshot']['outdated']
+    third = submit(longitude=100.33430)
+    assert analysis(second, 'GET')['_snapshot']['context_changed']
+    assert second not in [s['complaint_id'] for s in client.get(base+'/priority-queue', headers=officer).json()]
+    for source, target in [(second, third), (third, second)]:
+        result = analysis(source)
+        matches = result['pattern_finder']['related_complaints']
+        assert any(m['complaint']['complaint_id'] == target for m in matches)
+        assert result['smart_priority']['score_components']['related_reports'] >= 3
+        assert not result['_snapshot']['outdated']
+    old = analysis(initial)
+    assert old['photo_identifier']['image_prediction']
+    assert old['photo_identifier']['resident_category'] == 'blocked_drain'
+    assert old['comeback_detector']['history_records'] == []
+    assert not old['pattern_finder']['related_complaints']
+    with connect() as conn:
+        conn.execute("UPDATE complaint_ai_snapshots SET saved_at=saved_at-interval '2 days' WHERE complaint_id=%s", (second,))
+    assert analysis(second, 'GET')['_snapshot']['expired']
+    queue = client.get(base+'/priority-queue', headers=officer).json()
+    assert [s['complaint_id'] for s in queue if s['complaint_id'] in (second, third)] == [third]
+    summaries = client.get(base+'/snapshots', headers=officer).json()
+    assert next(s for s in summaries if s['complaint_id'] == second)['outdated']
+    radar = client.get('/api/intelligence/hotspots', headers=officer).json()
+    cluster = next(h for h in radar['hotspots'] if third in h['complaint_ids'])
+    assert cluster['report_count'] >= 3 and cluster['active_count'] >= 2 and cluster['attention_score'] > 0
+    assert cluster['category_counts']['blocked_drain'] >= 3
+    assert client.get(base+'/analytics?council=MBPP', headers=officer).json()['priority_distribution']['outdated'] >= 1
+    export = client.get(base+'/export.csv?council=MBPP', headers=officer)
+    assert second in export.text and 'analysis_outdated' in export.text
+
+
+def test_review_delivery(cases, monkeypatch, tmp_path):
+    from backend import referrals
+    client, path, headers, users, connect = cases
+    monkeypatch.setattr(referrals, 'get_connection', connect)
+    monkeypatch.setattr(referrals, 'ROOT', tmp_path)
+    monkeypatch.setenv('CP_MAIL_MODE','capture')
+    cid = path.split('/')[-1]
+    base = '/api/review/'+cid
+    officer = headers['officer']
+    row = client.get(path,headers=officer).json()
+    decision = dict(category='flooding',council='MBSP',updated_at=row['updated_at'])
+    assert client.post(base+'/confirm',json=decision,headers=headers['owner']).status_code == 403
+    assert client.post(base+'/confirm',json=decision,headers=officer).status_code == 200
+    assert client.post(base+'/confirm',json=decision,headers=officer).status_code == 409
+    assert client.get(base+'/preview',headers=officer).status_code == 409
+    with connect() as db:
+        db.execute((MIGRATION.parent/'complaint_ai_snapshots.sql').read_text())
+        db.execute('UPDATE complaints SET sharing_consent_at=now() WHERE complaint_id=%s',(cid,))
+        db.execute('''INSERT INTO complaint_ai_snapshots(complaint_id,record_updated_at,result)
+            SELECT complaint_id,updated_at,'{"schema_version":"1.2.0","smart_priority":{"level":"high"}}'::jsonb
+            FROM complaints WHERE complaint_id=%s''',(cid,))
+    preview = client.get(base+'/preview',headers=officer).json()
+    assert preview['recipient']=='mbsp@capture.invalid'
+    assert users['owner']['email'] in preview['body']
+    payload = dict(status='in_progress',report_reviewed=True,approval=preview['approval'])
+    for code in (200,409):
+        assert client.patch(path+'/status',headers=officer,json=payload).status_code==code
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise OSError()
+        patch.setattr(referrals,'deliver',fail)
+        assert referrals.dispatch_one()
+    assert client.post(base+'/retry',headers=officer).status_code==200
+    assert referrals.dispatch_one()
+    assert not referrals.dispatch_one()
+    assert (tmp_path/'.cache/mail'/(cid+'.eml')).is_file()
+    assert client.get(base+'/history',headers=officer).json()['referral']['delivery']=='captured'
+
+
+def test_automatic_dispute(cases, monkeypatch):
+    from backend import ai_service, referrals
+    client, _, headers, _, connect = cases
+    monkeypatch.setattr(referrals,'get_connection',connect)
+    for result in [{}, dict(category='blocked_drain',review_required=False)]:
+        monkeypatch.setattr(ai_service,'classify_submission',lambda row:result)
+        row=client.post('/api/complaints',headers=headers['owner'],data={'description':'Clogged drain','latitude':5.4,'longitude':100.31}).json()['complaint']
+        assert row['category']==result.get('category') and row['council']=='MBPP'
+    endpoint='/api/review/'+row['complaint_id']+'/dispute'
+    assert client.post(endpoint,headers=headers['other']).status_code==404
+    assert client.post(endpoint,headers=headers['owner']).json()['category'] is None

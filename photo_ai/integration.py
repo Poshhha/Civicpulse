@@ -19,7 +19,7 @@ def get_ai_model():
 
 
 
-def analyse_complaint(image_path=None, description=""):
+def analyse_complaint(image_path=None, description="", *, include_embedding=True):
 
     if not image_path and not (description or "").strip():
         raise ValueError(
@@ -28,7 +28,7 @@ def analyse_complaint(image_path=None, description=""):
 
     result = get_ai_model().analyse(
         image_path=image_path,
-        description=description
+        description=description, include_embedding=include_embedding
     )
 
     return prepare_output(result)

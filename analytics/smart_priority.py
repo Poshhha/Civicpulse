@@ -25,6 +25,21 @@ HIGH.update({
 })
 IMPACT.update({'Sensitive public location (Malay)': r'\b(?:pintu masuk sekolah|pintu masuk hospital|lintasan pejalan kaki|hentian bas)\b'})
 
+# Informal bilingual phrases. These only trigger the existing signal weights.
+CRITICAL.update({
+    'Reported entrapment': r'\b(?:kids?|budak|anak|orang|penduduk|residents?|people)\s+(?:are |is |masih |dah )?(?:stuck in (?:the )?flood|trapped|terperangkap)\b',
+    'Reported electrical sparks': r'\b(?:wayar|wires?|cables?|kabel) (?:elektrik |is |are )?(?:sparking|berpercik|keluar percikan api)\b',
+    'Reported fast rising water': r'\b(?:air|water) (?:dah |is |sedang )?(?:naik (?:sangat )?(?:cepat|laju)|rising (?:very )?fast)\b',
+})
+HIGH.update({
+    'Road reportedly impassable': r"\b(?:jalan|road) (?:dah |is )?(?:tak (?:boleh|leh) (?:lalu|dilalui)|tertutup|blocked|cannot pass|can['\u2019]t pass)\b",
+    'Reported deep road hole': r'\b(?:lubang (?:jalan )?(?:besar|dalam)|pothole (?:besar|dalam)|jalan berlubang teruk|big pothole)\b',
+    'Reported indoor flooding': r'\b(?:air|water) (?:dah |sudah )?masuk (?:dalam )?(?:rumah|kedai|bangunan)\b',
+})
+IMPACT.update({
+    'Reported public exposure': r'\b(?:depan (?:sekolah|hospital)|perhentian bas|bus station|outside (?:a |the )?(?:school|hospital)|ramai penduduk|banyak rumah|many homes)\b',
+})
+
 @lru_cache(maxsize=1)
 def evidence():
     return json.loads((ROOT/'docs/priority_evidence.json').read_text(encoding='utf-8'))
@@ -36,9 +51,9 @@ def signals(text,rules):
     found=[]
     for label,pattern in rules.items():
         for m in re.finditer(pattern,text,re.I):
-            prefix=re.split(r'[.!?;\n]|\b(?:but|tetapi|namun)\b',text[:m.start()],flags=re.I)[-1]
+            prefix=re.split(r'[.!?;\n]|\b(?:but|tetapi|namun|tapi)\b',text[:m.start()],flags=re.I)[-1]
             suffix=text[m.end():m.end()+45]
-            if re.search(r'\b(?:no|not|never|without|false alarm|denied|was not|is not|tiada|tidak|bukan|tanpa|belum)\b', ' '.join(prefix.split()[-8:]),re.I) or re.match(r'\s+(?:is|are|was|were)?\s*(?:not|no longer|tidak lagi|sudah tiada)\b',suffix,re.I): continue
+            if re.search(r'\b(?:no|not|never|without|false alarm|denied|was not|is not|tiada|tidak|bukan|tanpa|belum|tak|takde|tak ada|x|if|kalau|jika)\b', ' '.join(prefix.split()[-8:]),re.I) or re.match(r'\s+(?:is|are|was|were)?\s*(?:not|no longer|tidak lagi|sudah tiada)\b',suffix,re.I): continue
             found.append(label); break
     return found
 
@@ -47,8 +62,9 @@ def assess_priority(row, *, pattern=None, comeback=None, as_of=None, benchmarks=
         return {'status':'not_applicable','reason':'Only active live complaints are prioritised.','review_required':True}
     cat=row.get('category')
     if cat not in BASE: return {'status':'insufficient_evidence','reason':'Unsupported or missing category.','review_required':True}
-    text=str(row.get('description') or '').strip()
-    critical=signals(text,CRITICAL); high=signals(text,HIGH); impact=signals(text,IMPACT)
+    text = ' '.join(str(row.get('description') or '').split())
+    reported = str(row.get('title') or '') + '. ' + text
+    critical=signals(reported,CRITICAL); high=signals(reported,HIGH); impact=signals(reported,IMPACT)
     notes=[]; factors={'category_baseline':BASE[cat],'reported_safety':40 if critical else 30 if high else 0,'public_impact':15 if impact else 0,'waiting':0,'related_reports':0,'possible_recurrence':0}
     now=time(as_of) if as_of is not None else datetime.now(timezone.utc)
     age=None; benchmark=None

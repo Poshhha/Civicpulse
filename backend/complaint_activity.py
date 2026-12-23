@@ -39,7 +39,7 @@ def list_notes(complaint_id: UUID, response: Response, current_user: dict = Depe
                 FROM public.complaints c
                 LEFT JOIN public.complaint_notes n ON n.complaint_id = c.complaint_id
                 LEFT JOIN public.users u ON u.user_id = n.officer_id
-                WHERE c.complaint_id = %s
+                WHERE c.complaint_id = %s AND c.data_origin IN ('resident_submission','municipal_record')
                 ORDER BY n.created_at, n.note_id
             ''', (complaint_id,))
             rows = cur.fetchall()
@@ -63,7 +63,7 @@ def add_note(complaint_id: UUID, body: NoteCreate, response: Response, current_u
             cur.execute('''
                 INSERT INTO public.complaint_notes (note_id, complaint_id, officer_id, note_text)
                 SELECT %s, c.complaint_id, %s, %s
-                FROM public.complaints c WHERE c.complaint_id = %s
+                FROM public.complaints c WHERE c.complaint_id = %s AND c.data_origin IN ('resident_submission','municipal_record')
                 RETURNING note_id, note_text, created_at
             ''', (uuid4(), current_user['user_id'], note_text, complaint_id))
             note = cur.fetchone()
@@ -87,7 +87,7 @@ def list_status_history(complaint_id: UUID, response: Response, current_user: di
                 FROM public.complaints c
                 LEFT JOIN public.complaint_status_history h ON h.complaint_id = c.complaint_id
                 LEFT JOIN public.users u ON %s AND u.user_id = h.changed_by
-                WHERE c.complaint_id = %s AND (%s OR c.user_id = %s)
+                WHERE c.complaint_id = %s AND c.data_origin IN ('resident_submission','municipal_record') AND (%s OR c.user_id = %s)
                 ORDER BY h.changed_at, h.history_id
             ''', (is_officer, complaint_id, is_officer, current_user['user_id']))
             rows = cur.fetchall()

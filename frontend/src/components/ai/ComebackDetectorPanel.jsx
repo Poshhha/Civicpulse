@@ -79,7 +79,7 @@ export default function ComebackDetectorPanel({ data, complaintLookup = {} }) {
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                         <CategoryBadge category={c.category} />
                         <span className="cp-badge cp-badge-neutral" style={{ textTransform: 'capitalize' }}>
-                          {String(c.decision || '').replaceAll('_', ' ')}
+                          {formatAiStatus(c.decision)}
                         </span>
                       </div>
                       <span className="cp-badge cp-badge-teal cp-mono">{formatScore(c.matching_score)}</span>
@@ -117,7 +117,7 @@ export default function ComebackDetectorPanel({ data, complaintLookup = {} }) {
                     {cid && (
                       <div style={{ marginTop: 10 }}>
                         <Link
-                          to={`/officer/complaints/${cid}`}
+                          to={`/officer/complaints/${cid}?module=comeback`}
                           className="cp-btn cp-btn-secondary cp-btn-sm"
                           style={{ textDecoration: 'none' }}
                         >

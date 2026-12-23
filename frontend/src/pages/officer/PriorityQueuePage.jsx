@@ -49,7 +49,8 @@ export default function PriorityQueuePage() {
       }
     });
 
-    scored.sort((a, b) => b.snapInfo.snapshot.priority_score - a.snapInfo.snapshot.priority_score);
+    scored.sort((a, b) => b.snapInfo.snapshot.priority_score - a.snapInfo.snapshot.priority_score
+      || Date.parse(b.snapInfo.snapshot.saved_at) - Date.parse(a.snapInfo.snapshot.saved_at));
     return {
       ranked: scored,
       pendingOrOutdated: others,
@@ -67,7 +68,7 @@ export default function PriorityQueuePage() {
         action={
           <span className="cp-badge cp-badge-cyan">
             {t('officer.priorityAnalysedCount', {
-              analysed: records.filter((r) => isActiveStatus(r.status) && getSnapshotState(r, snapshotMap).state === 'current').length,
+              analysed: records.filter((r) => isActiveStatus(r.status) && getSnapshotState(r, snapshotMap).state === 'current' && typeof snapshotMap[r.complaint_id]?.priority_score === 'number').length,
               total: totalActive,
             })}
           </span>
@@ -119,14 +120,14 @@ export default function PriorityQueuePage() {
         <EmptyState title={t('common.noData')} icon={Flame} />
       ) : (
         <div className="cp-table-wrap">
-          <table className="cp-table">
+          <table className="cp-table cp-queue">
             <thead>
               <tr>
                 <th>#</th>
                 <th>{t('resident.complaintTitle')}</th>
-                <th>{t('ai.priorityScore')}</th>
+                <th>{t('ai.savedScore')}</th>
                 <th>{t('officer.filterStatus')}</th>
-                <th>{t('ai.waitingHours')}</th>
+                <th>{t('ai.liveWait')}</th>
                 <th>{t('officer.filterRegion')}</th>
                 <th>{t('officer.filterAnalysis')}</th>
                 <th>{t('common.viewDetails')}</th>
@@ -164,7 +165,7 @@ export default function PriorityQueuePage() {
                   </td>
                   <td>
                     <Link
-                      to={`/officer/complaints/${r.complaint_id}`}
+                      to={`/officer/complaints/${r.complaint_id}?module=priority`}
                       className="cp-btn cp-btn-primary cp-btn-sm"
                       style={{ textDecoration: 'none' }}
                     >
@@ -190,10 +191,12 @@ export default function PriorityQueuePage() {
                     <CategoryBadge category={r.category} />
                     <StatusBadge status={r.status} />
                     <AnalysisStateBadge state={snapInfo.state} />
+                    <span>{t('ai.liveWait')} {formatDurationHours(hoursWaiting(r.created_at), lang)}</span>
+                    {snapInfo.snapshot && <span>{t('ai.savedScore')} {snapInfo.snapshot.priority_score ?? '-'} ({formatDateTime(snapInfo.snapshot.saved_at, lang)})</span>}
                   </div>
                 </div>
                 <Link
-                  to={`/officer/complaints/${r.complaint_id}`}
+                  to={`/officer/complaints/${r.complaint_id}?module=priority`}
                   className="cp-btn cp-btn-secondary cp-btn-sm"
                   style={{ textDecoration: 'none' }}
                 >

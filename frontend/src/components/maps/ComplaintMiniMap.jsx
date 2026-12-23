@@ -31,7 +31,10 @@ export default function ComplaintMiniMap({ latitude, longitude, title, height = 
       marker.bindPopup(popup);
     }
 
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(ref.current);
     return () => {
+      observer.disconnect();
       map.remove();
     };
   }, [latitude, longitude, title]);

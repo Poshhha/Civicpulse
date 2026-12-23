@@ -1,5 +1,6 @@
+import { Findings, Review, downloadReport } from './Investigation';
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BrainCircuit,
@@ -40,7 +41,7 @@ export default function OfficerComplaintDetailPage() {
 }
 
 function OfficerComplaintDetail({ complaintId }) {
-  const { complaintLookup, refresh: refreshWorkspace } = useOutletContext();
+  const { complaintLookup, snapshotMap, refresh: refreshWorkspace } = useOutletContext();
   const { t, lang, formatRegion } = useI18n();
   const { notify } = useToast();
 
@@ -55,7 +56,14 @@ function OfficerComplaintDetail({ complaintId }) {
   const [aiData, setAiData] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
-  const [activeTab, setActiveTab] = useState('photo');
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('module');
+  const activeTab = ['pattern', 'root_cause', 'comeback', 'priority', 'radar'].includes(requested) ? requested : 'photo';
+  const analysisRef = useRef(null);
+
+  useEffect(() => {
+    if (requested && !loading) analysisRef.current?.scrollIntoView({ block: 'start' });
+  }, [requested, loading]);
 
   const aiController = useRef(null);
 
@@ -159,16 +167,23 @@ function OfficerComplaintDetail({ complaintId }) {
     );
   }
 
-  const live = ['resident_submission', 'municipal_record'].includes(record.data_origin);
+  const live = ['resident_submission', 'municipal_record', 'synthetic'].includes(record.data_origin);
   const canAnalyse = live && record.status !== 'rejected';
   const savedPriority = aiData?.smart_priority;
-  const isStale = Boolean(aiData?._snapshot?.record_changed);
+  const meta = aiData?._snapshot;
+  const summary = snapshotMap[complaintId];
+  const isStale = Boolean(meta && (meta.outdated || meta.record_changed
+    || record.updated_at !== meta.record_updated_at
+    || (summary && (summary.outdated || Date.parse(summary.saved_at) > Date.parse(meta.saved_at)))
+    || (complaintLookup[complaintId] && Date.parse(complaintLookup[complaintId].updated_at) > Date.parse(meta.record_updated_at))
+    || (record.status !== 'resolved' && Date.now() - Date.parse(meta.saved_at) >= 86400000)));
 
   const tabs = [
     { id: 'photo', label: t('ai.photoTitle'), icon: Camera },
     { id: 'pattern', label: t('ai.patternTitle'), icon: Network },
     { id: 'root_cause', label: t('ai.rootCauseTitle'), icon: SearchCheck },
     { id: 'comeback', label: t('ai.comebackTitle'), icon: History },
+    { id: 'radar', label: t('nav.civicRiskRadar'), icon: Radar },
     { id: 'priority', label: t('ai.priorityTitle'), icon: Gauge },
   ];
 
@@ -202,7 +217,7 @@ function OfficerComplaintDetail({ complaintId }) {
               <StatusBadge status={record.status} />
               <PriorityBadge
                 level={savedPriority?.status === 'review_required' ? savedPriority.level : null}
-                score={savedPriority?.status === 'review_required' ? savedPriority.score : null}
+                score={null}
                 outdated={isStale}
               />
               <span className="cp-badge cp-badge-neutral">
@@ -233,7 +248,7 @@ function OfficerComplaintDetail({ complaintId }) {
           {record.resolved_at && (
             <span><strong>{t('resident.resolvedOn')}:</strong> {formatDateTime(record.resolved_at, lang)}</span>
           )}
-          <span><strong>{t('officer.origin')}:</strong> {record.data_origin}</span>
+
         </div>
       </Card>
 
@@ -288,7 +303,7 @@ function OfficerComplaintDetail({ complaintId }) {
               <button
                 type="button"
                 className="cp-btn cp-btn-primary"
-                disabled={updatingStatus || selectedStatus === record.status}
+                disabled={aiLoading || updatingStatus || selectedStatus === record.status}
                 onClick={handleStatusUpdate}
               >
                 {updatingStatus ? t('officer.updatingStatusBtn') : t('officer.updateStatusBtn')}
@@ -299,14 +314,9 @@ function OfficerComplaintDetail({ complaintId }) {
         </div>
       </div>
 
-      <div className="cp-grid-2" style={{ alignItems: 'start' }}>
-        <InvestigationNotes complaintId={record.complaint_id} />
-        <ComplaintStatusTimeline complaintId={record.complaint_id} currentStatus={record.status} revision={historyRevision} />
-      </div>
-
-      {/* Unified AI Intelligence Workspace */}
+      <div ref={analysisRef} style={{ scrollMarginTop: 84 }} />
       <Card
-        title={t('officer.aiControlsTitle')}
+        title={lang==='ms'?'Laporan siasatan':'Investigation report'}
         subtitle={t('common.disclaimerAiAdvisory')}
         action={
           canAnalyse && (
@@ -314,7 +324,7 @@ function OfficerComplaintDetail({ complaintId }) {
               <button
                 type="button"
                 className="cp-btn cp-btn-primary cp-btn-sm"
-                disabled={aiLoading}
+                disabled={aiLoading || updatingStatus}
                 onClick={() => handleAiRun(false)}
               >
                 <BrainCircuit size={15} />
@@ -323,11 +333,12 @@ function OfficerComplaintDetail({ complaintId }) {
               <button
                 type="button"
                 className="cp-btn cp-btn-secondary cp-btn-sm"
-                disabled={aiLoading}
-                onClick={() => handleAiRun(true)}
+                disabled={aiLoading || updatingStatus}
+                hidden={!aiData}
+                onClick={() => downloadReport(complaintId).catch(e=>setAiError(e.message))}
               >
                 <Download size={14} />
-                <span>{t('officer.loadSavedBtn')}</span>
+                <span>PDF</span>
               </button>
             </div>
           )
@@ -355,13 +366,17 @@ function OfficerComplaintDetail({ complaintId }) {
             </Alert>
           )}
 
+          {requested && !aiData && <strong>{tabs.find(tab => tab.id === activeTab)?.label}</strong>}
           {canAnalyse && !aiData && !aiLoading && !aiError && (
             <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>{t('officer.noAnalysisYet')}</p>
           )}
 
           {aiData && (
             <>
-              <div className="cp-tabs" role="tablist" aria-label={t('ai.modules')}>
+              <Findings data={aiData} lookup={complaintLookup}/>
+              <details className="review" open={!!requested || undefined}>
+                <summary className="cp-btn cp-btn-secondary">{lang==='ms'?'Lihat laporan AI terperinci':'View Detailed AI Report'}</summary>
+              <div className="cp-tabs"  role="tablist" aria-label={t('ai.modules')}>
                 {tabs.map((tab) => {
                   const Icon = tab.icon;
                   return (
@@ -371,7 +386,7 @@ function OfficerComplaintDetail({ complaintId }) {
                       role="tab"
                       aria-selected={activeTab === tab.id}
                       className={`cp-tab ${activeTab === tab.id ? 'active' : ''}`}
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => setParams({ module: tab.id }, { replace: true })}
                     >
                       <Icon size={15} />
                       <span>{tab.label}</span>
@@ -381,6 +396,8 @@ function OfficerComplaintDetail({ complaintId }) {
               </div>
 
               <div>
+                {activeTab === 'radar' && <><Link to="/officer/radar">{t('nav.civicRiskRadar')}</Link>
+                  <pre>{JSON.stringify(aiData.risk_radar,null,2)}</pre></>}
                 {activeTab === 'photo' && <PhotoIdentifierPanel data={aiData.photo_identifier} record={record} />}
                 {activeTab === 'pattern' && (
                   <PatternFinderPanel
@@ -393,25 +410,37 @@ function OfficerComplaintDetail({ complaintId }) {
                 {activeTab === 'comeback' && (
                   <ComebackDetectorPanel data={aiData.comeback_detector} complaintLookup={complaintLookup} />
                 )}
-                {activeTab === 'priority' && <SmartPriorityPanel data={aiData.smart_priority} />}
+                {activeTab === 'priority' && <SmartPriorityPanel record={record} data={aiData.smart_priority} />}
               </div>
 
               {Array.isArray(aiData.limitations) && aiData.limitations.length > 0 && (
-                <div className="cp-card-elevated">
-                  <strong style={{ fontSize: 12.5, display: 'block', marginBottom: 6 }}>
-                    System Limitations
-                  </strong>
+                <details className="cp-card-elevated">
+                  <summary>{t('ai.limitations')}</summary>
                   <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: 'var(--text-muted)' }}>
                     {aiData.limitations.map((l, i) => (
                       <li key={i}>{l}</li>
                     ))}
                   </ul>
-                </div>
+                </details>
               )}
+              </details>
             </>
           )}
         </div>
       </Card>
+      {canAnalyse && <Review record={record} aiData={aiData} fresh={!!meta && !isStale && !aiLoading}
+        onChange={async row=>{
+          setRecord(row);
+          setSelectedStatus(row.status);
+          setHistoryRevision(v=>v+1);
+          await refreshWorkspace();
+        }}/>}
+
+      <div className="cp-grid-2" style={{ alignItems: 'start' }}>
+        <InvestigationNotes complaintId={record.complaint_id} />
+        <ComplaintStatusTimeline complaintId={record.complaint_id} currentStatus={record.status} revision={historyRevision} />
+      </div>
+
     </div>
   );
 }

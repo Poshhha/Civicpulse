@@ -1,3 +1,6 @@
+import joblib
+import logging
+from pathlib import Path
 
 import torch
 
@@ -74,6 +77,22 @@ class ImageClassifier:
 
         self.model.eval()
 
+        self.trained_classifier = None
+        model_path = Path(__file__).resolve().parent / "models" / "image_classifier.joblib"
+
+        try:
+            if model_path.exists():
+                classifier = joblib.load(model_path)
+                if classifier.n_features_in_ != 512:
+                    raise ValueError("Unexpected feature dimensions")
+                if set(classifier.classes_) != set(CATEGORIES):
+                    raise ValueError("Unexpected model categories")
+                self.trained_classifier = classifier
+                print("[Photo AI] Kishann trained classifier loaded")
+        except Exception:
+            logging.exception("Trained classifier unavailable; using CLIP fallback")
+
+
     def classify(self, image_path):
 
         with Image.open(image_path) as source:
@@ -134,6 +153,36 @@ class ImageClassifier:
             best_negative > best_positive
         )
 
+        score_type = "clip_softmax"
+
+        if self.trained_classifier is not None:
+            try:
+                with torch.inference_mode():
+                    result = self.model.get_image_features(
+                        pixel_values=inputs["pixel_values"]
+                    )
+                    embedding = result if isinstance(result, torch.Tensor) else result.pooler_output
+                    embedding = torch.nn.functional.normalize(
+                        embedding, p=2, dim=-1
+                    )
+
+                probabilities = self.trained_classifier.predict_proba(
+                    embedding.cpu().numpy()
+                )[0]
+
+                ranked = sorted(
+                    zip(self.trained_classifier.classes_.tolist(),
+                        probabilities.tolist()),
+                    key=lambda item: item[1],
+                    reverse=True
+                )
+
+                score_type = "trained_logistic_regression"
+                print("[Photo AI] Trained prediction:", ranked[0])
+
+            except Exception:
+                logging.exception("Trained prediction failed; using CLIP fallback")
+
         return {
             "category": ranked[0][0],
 
@@ -141,7 +190,7 @@ class ImageClassifier:
                 ranked[0][1], 5
             ),
 
-            "score_type": "clip_softmax",
+            "score_type": score_type,
 
             "category_scores": {
                 category: round(score, 5)

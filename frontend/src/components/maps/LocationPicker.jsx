@@ -47,8 +47,8 @@ export default function LocationPicker({ value, onChange }) {
       latitude: Number(lat.toFixed(6)),
       longitude: Number(lng.toFixed(6)),
       address: prev.address || '',
-      region: prev.region || '',
-      council: prev.council || '',
+      region: '',
+      council: '',
     });
   }
 
@@ -71,7 +71,10 @@ export default function LocationPicker({ value, onChange }) {
       applyCoordinates(event.latlng.lat, event.latlng.lng);
     });
 
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(containerRef.current);
     return () => {
+      observer.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -236,6 +239,7 @@ export default function LocationPicker({ value, onChange }) {
                 <option value="">{t('resident.chooseRegion')}</option>
                 <option value="island">{t('regions.island')}</option>
                 <option value="mainland">{t('regions.mainland')}</option>
+                <option value="unknown">{t('regions.unknown')}</option>
               </select>
             </div>
           </div>

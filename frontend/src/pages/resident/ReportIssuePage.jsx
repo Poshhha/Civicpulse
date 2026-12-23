@@ -6,18 +6,18 @@ import { Card, Alert } from '../../components/ui/Card';
 import { submitComplaint } from '../../api';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../context/ToastContext';
-import { CATEGORY_KEYS } from '../../utils/formatters';
+
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SIZE = 5 * 1024 * 1024;
 
 export default function ReportIssuePage() {
   const { refresh } = useOutletContext();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState({ title: '', category: '', description: '' });
+  const [form, setForm] = useState({ title: '', consent: false, description: '' });
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [location, setLocation] = useState(null);
@@ -57,12 +57,8 @@ export default function ReportIssuePage() {
     setError('');
     setCreatedId('');
 
-    if (!form.title.trim() || !form.category || !form.description.trim()) {
+    if (!photo && !form.description.trim()) {
       setError(t('resident.validationRequired'));
-      return;
-    }
-    if (!photo) {
-      setError(t('resident.validationPhoto'));
       return;
     }
     if (
@@ -70,7 +66,7 @@ export default function ReportIssuePage() {
       location.latitude == null ||
       location.longitude == null ||
       !location.region ||
-      !location.council ||
+      (location.region !== 'unknown' && !location.council) ||
       !location.address?.trim()
     ) {
       setError(t('resident.validationLocation'));
@@ -82,20 +78,22 @@ export default function ReportIssuePage() {
       const fd = new FormData();
       fd.append('title', form.title.trim());
       fd.append('description', form.description.trim());
-      fd.append('category', form.category);
-      fd.append('image', photo);
+      fd.append('sharing_consent', String(form.consent));
+      if (photo) fd.append('image', photo);
       fd.append('latitude', String(location.latitude));
       fd.append('longitude', String(location.longitude));
       fd.append('address', location.address.trim());
-      fd.append('region', location.region);
-      fd.append('council', location.council);
+      if (location.region !== 'unknown') {
+        fd.append('region', location.region);
+        fd.append('council', location.council);
+      }
 
       const res = await submitComplaint(fd);
       const id = res?.complaint?.complaint_id || '';
       setCreatedId(id);
       notify(`${t('resident.submitSuccess')} ${id}`, 'success');
 
-      setForm({ title: '', category: '', description: '' });
+      setForm({ title: '', consent: false, description: '' });
       setPhoto(null);
       setLocation(null);
       const input = document.getElementById('cp-photo-input');
@@ -133,10 +131,10 @@ export default function ReportIssuePage() {
         )}
 
         <form className="cp-form" onSubmit={handleSubmit}>
-          <div className="cp-grid-2">
+          <div className="cp-stack-sm">
             <div className="cp-field">
               <label className="cp-label" htmlFor="cp-title">
-                {t('resident.complaintTitle')} *
+                {t('resident.complaintTitle')}
               </label>
               <input
                 id="cp-title"
@@ -146,34 +144,13 @@ export default function ReportIssuePage() {
                 placeholder={t('resident.complaintTitlePlaceholder')}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                required
               />
-            </div>
-
-            <div className="cp-field">
-              <label className="cp-label" htmlFor="cp-category">
-                {t('resident.categoryLabel')} *
-              </label>
-              <select
-                id="cp-category"
-                className="cp-select"
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                required
-              >
-                <option value="">{t('resident.selectCategory')}</option>
-                {CATEGORY_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {t(`categories.${key}`)}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
 
           <div className="cp-field">
             <label className="cp-label" htmlFor="cp-description">
-              {t('resident.descriptionLabel')} *
+              {t('resident.descriptionLabel')}
             </label>
             <textarea
               id="cp-description"
@@ -183,7 +160,6 @@ export default function ReportIssuePage() {
               placeholder={t('resident.descriptionPlaceholder')}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              required
             />
             <span className="cp-help">{form.description.length}/1000</span>
           </div>
@@ -191,7 +167,7 @@ export default function ReportIssuePage() {
           {/* Photo Upload */}
           <div className="cp-field">
             <label className="cp-label" htmlFor="cp-photo-input">
-              {t('resident.photoLabel')} *
+              {t('resident.photoLabel')}
             </label>
             <div
               style={{
@@ -253,6 +229,11 @@ export default function ReportIssuePage() {
 
           <LocationPicker value={location} onChange={setLocation} />
 
+          <label className="review-check">
+            <input type="checkbox" checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})} />
+            {lang==='ms' ? 'Saya benarkan nama, e-mel, aduan, lokasi, foto dan laporan siasatan dikongsi dengan majlis berkaitan. Pilihan ini diperlukan untuk rujukan sahaja.' :
+              'I agree to share my name, email, report, location, photo and investigation findings with the relevant council. Required only for referral.'}
+          </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
             <button type="submit" className="cp-btn cp-btn-primary cp-btn-lg" disabled={submitting}>
               {submitting ? t('resident.submittingBtn') : t('resident.submitBtn')}

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
+import ThemeSwitcher from '../ui/ThemeSwitcher';
 import { useI18n } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
 
@@ -21,7 +22,7 @@ export default function PublicNavbar() {
         position: 'sticky',
         top: 0,
         zIndex: 40,
-        background: 'rgba(8, 15, 25, 0.88)',
+        background: 'var(--bg-secondary)',
         backdropFilter: 'blur(12px)',
         borderBottom: '1px solid var(--border-default)',
       }}
@@ -65,7 +66,8 @@ export default function PublicNavbar() {
         </nav>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <LanguageSwitcher />
+          <ThemeSwitcher />
+            <LanguageSwitcher />
           {user ? (
             <Link to={portalPath} className="cp-btn cp-btn-primary cp-btn-sm" style={{ textDecoration: 'none' }}>
               {user.role === 'officer' ? t('landing.ctaOfficer') : t('nav.residentDashboard')}

@@ -38,3 +38,22 @@ photo_ai/*-final.txt
 
 # Streamlit local credentials
 .streamlit/secrets.toml
+
+# Local backups and private files
+.civicpulse_backups/
+*.bak
+.env
+.env.*
+!.env.example
+.cache/
+.venv/
+node_modules/
+__pycache__/
+uploads/
+*.dump
+*.backup
+*.log
+*.pem
+*.key
+credentials.json
+client_secret*.json

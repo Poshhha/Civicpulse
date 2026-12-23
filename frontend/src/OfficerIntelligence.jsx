@@ -126,7 +126,7 @@ export function ComplaintIntelligence({ record, onSaved }) {
     if (!saved && !signal.aborted && result._snapshot) onSaved?.();
     return result;
   });
-  const live = ['resident_submission','municipal_record'].includes(record.data_origin);
+  const live = ['resident_submission','municipal_record','synthetic'].includes(record.data_origin);
   const hasLocation = record.latitude != null && record.longitude != null;
   if (!live || record.status === 'rejected') return null;
   return <div className="cp-ai-wrap">
