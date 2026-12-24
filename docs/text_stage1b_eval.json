@@ -1,0 +1,740 @@
+{
+  "demo_test": {
+    "name": "Legacy text.psv test (21)",
+    "correct": 21,
+    "total": 21,
+    "accuracy": 1.0,
+    "scope_correct": 21,
+    "review_flagged": 6,
+    "priority_core_en_ms_manglish": {
+      "correct": 14,
+      "total": 14,
+      "accuracy": 1.0
+    },
+    "tamil_experimental": {
+      "correct": 0,
+      "total": 0
+    },
+    "by_language": {
+      "en": {
+        "correct": 7,
+        "total": 7
+      },
+      "mix": {
+        "correct": 7,
+        "total": 7
+      },
+      "ms": {
+        "correct": 7,
+        "total": 7
+      }
+    },
+    "by_scenario": {
+      "legacy_demo": {
+        "correct": 21,
+        "total": 21
+      }
+    },
+    "misses": []
+  },
+  "malaysian_test_max_zhta": {
+    "name": "Malaysian test | max | ZH+TA on",
+    "correct": 77,
+    "total": 85,
+    "accuracy": 0.9059,
+    "scope_correct": 78,
+    "review_flagged": 44,
+    "priority_core_en_ms_manglish": {
+      "correct": 65,
+      "total": 67,
+      "accuracy": 0.9701
+    },
+    "tamil_experimental": {
+      "correct": 4,
+      "total": 9
+    },
+    "by_language": {
+      "en": {
+        "correct": 22,
+        "total": 23
+      },
+      "manglish": {
+        "correct": 15,
+        "total": 15
+      },
+      "ms": {
+        "correct": 17,
+        "total": 18
+      },
+      "ta": {
+        "correct": 4,
+        "total": 9
+      },
+      "typo_slang": {
+        "correct": 11,
+        "total": 11
+      },
+      "zh": {
+        "correct": 8,
+        "total": 9
+      }
+    },
+    "by_scenario": {
+      "both_vague": {
+        "correct": 1,
+        "total": 1
+      },
+      "compound_supported": {
+        "correct": 2,
+        "total": 2
+      },
+      "demo14_case": {
+        "correct": 1,
+        "total": 1
+      },
+      "demo17_desc_only": {
+        "correct": 1,
+        "total": 1
+      },
+      "documents": {
+        "correct": 1,
+        "total": 1
+      },
+      "electricity": {
+        "correct": 1,
+        "total": 1
+      },
+      "internet": {
+        "correct": 4,
+        "total": 4
+      },
+      "misleading_title": {
+        "correct": 2,
+        "total": 2
+      },
+      "misleading_title_unsupported_desc": {
+        "correct": 2,
+        "total": 2
+      },
+      "negated_odour": {
+        "correct": 1,
+        "total": 1
+      },
+      "noise": {
+        "correct": 1,
+        "total": 1
+      },
+      "odour_block_x": {
+        "correct": 2,
+        "total": 2
+      },
+      "other_municipal": {
+        "correct": 1,
+        "total": 1
+      },
+      "resolved": {
+        "correct": 1,
+        "total": 1
+      },
+      "standard": {
+        "correct": 32,
+        "total": 40
+      },
+      "traffic_light": {
+        "correct": 4,
+        "total": 4
+      },
+      "typo": {
+        "correct": 11,
+        "total": 11
+      },
+      "vague": {
+        "correct": 5,
+        "total": 5
+      },
+      "vague_desc_good_title": {
+        "correct": 1,
+        "total": 1
+      },
+      "water_supply": {
+        "correct": 3,
+        "total": 3
+      }
+    },
+    "misses": [
+      {
+        "id": "TE-BD-08",
+        "lang": "zh",
+        "scenario": "standard",
+        "expected": "blocked_drain",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.69357,
+        "margin": 0.03916,
+        "title": "",
+        "description": "小贩中心后面的沟槽塞满塑料袋和油污，污水完全流不动。",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-BD-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "blocked_drain",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.98524,
+        "margin": 0.04711,
+        "title": "",
+        "description": "சந்தை பின்புறக் கால்வாயில் இலைகளும் பிளாஸ்டிக்கும் அடைத்து தண்ணீர் தேங்கி நிற்கிறது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-FL-01",
+        "lang": "en",
+        "scenario": "standard",
+        "expected": "flooding",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.71189,
+        "margin": 0.03504,
+        "title": "",
+        "description": "Morning downpour turned the bus terminal driveway into a deep muddy lake.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-FL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "flooding",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.96334,
+        "margin": 0.00413,
+        "title": "",
+        "description": "இன்று பெய்த பெருமழையால் பேருந்து நிலையச் சாலை முழுவதும் வெள்ளம் சூழ்ந்தது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-PH-04",
+        "lang": "ms",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "streetlight_out",
+        "decision": "text_only",
+        "score": 0.66514,
+        "margin": 0.15911,
+        "title": "",
+        "description": "Permukaan aspal berhampiran simpang lampu pecah dan berlubang besar.",
+        "negative_override_blocked": true
+      },
+      {
+        "id": "TE-PH-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.98154,
+        "margin": 0.0219,
+        "title": "",
+        "description": "மருந்தகம் முன்னுள்ள தார் சாலையில் ஆழமான குழி விழுந்து வாகனங்கள் தடுமாறுகின்றன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-SL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "streetlight_out",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.97105,
+        "margin": 0.01369,
+        "title": "",
+        "description": "ரயில் நிலையம் செல்லும் சாலையின் தெருவிளக்குகள் மூன்று நாட்களாக அணைந்துள்ளன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-BO-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "bad_odour",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.973,
+        "margin": 0.01756,
+        "title": "",
+        "description": "மாலை நேரத்தில் குடியிருப்பு பகுதி முழுவதும் தாங்க முடியாத துர்நாற்றம் வீசுகிறது.",
+        "negative_override_blocked": false
+      }
+    ]
+  },
+  "malaysian_test_max_core_only": {
+    "name": "Malaysian test | max | core EN/MS/Manglish only",
+    "correct": 76,
+    "total": 85,
+    "accuracy": 0.8941,
+    "scope_correct": 77,
+    "review_flagged": 45,
+    "priority_core_en_ms_manglish": {
+      "correct": 65,
+      "total": 67,
+      "accuracy": 0.9701
+    },
+    "tamil_experimental": {
+      "correct": 3,
+      "total": 9
+    },
+    "by_language": {
+      "en": {
+        "correct": 22,
+        "total": 23
+      },
+      "manglish": {
+        "correct": 15,
+        "total": 15
+      },
+      "ms": {
+        "correct": 17,
+        "total": 18
+      },
+      "ta": {
+        "correct": 3,
+        "total": 9
+      },
+      "typo_slang": {
+        "correct": 11,
+        "total": 11
+      },
+      "zh": {
+        "correct": 8,
+        "total": 9
+      }
+    },
+    "by_scenario": {
+      "both_vague": {
+        "correct": 1,
+        "total": 1
+      },
+      "compound_supported": {
+        "correct": 2,
+        "total": 2
+      },
+      "demo14_case": {
+        "correct": 1,
+        "total": 1
+      },
+      "demo17_desc_only": {
+        "correct": 1,
+        "total": 1
+      },
+      "documents": {
+        "correct": 1,
+        "total": 1
+      },
+      "electricity": {
+        "correct": 1,
+        "total": 1
+      },
+      "internet": {
+        "correct": 4,
+        "total": 4
+      },
+      "misleading_title": {
+        "correct": 2,
+        "total": 2
+      },
+      "misleading_title_unsupported_desc": {
+        "correct": 2,
+        "total": 2
+      },
+      "negated_odour": {
+        "correct": 1,
+        "total": 1
+      },
+      "noise": {
+        "correct": 1,
+        "total": 1
+      },
+      "odour_block_x": {
+        "correct": 2,
+        "total": 2
+      },
+      "other_municipal": {
+        "correct": 1,
+        "total": 1
+      },
+      "resolved": {
+        "correct": 1,
+        "total": 1
+      },
+      "standard": {
+        "correct": 31,
+        "total": 40
+      },
+      "traffic_light": {
+        "correct": 4,
+        "total": 4
+      },
+      "typo": {
+        "correct": 11,
+        "total": 11
+      },
+      "vague": {
+        "correct": 5,
+        "total": 5
+      },
+      "vague_desc_good_title": {
+        "correct": 1,
+        "total": 1
+      },
+      "water_supply": {
+        "correct": 3,
+        "total": 3
+      }
+    },
+    "misses": [
+      {
+        "id": "TE-BD-08",
+        "lang": "zh",
+        "scenario": "standard",
+        "expected": "blocked_drain",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.69357,
+        "margin": 0.03916,
+        "title": "",
+        "description": "小贩中心后面的沟槽塞满塑料袋和油污，污水完全流不动。",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-BD-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "blocked_drain",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.20796,
+        "margin": 0.04209,
+        "title": "",
+        "description": "சந்தை பின்புறக் கால்வாயில் இலைகளும் பிளாஸ்டிக்கும் அடைத்து தண்ணீர் தேங்கி நிற்கிறது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-FL-01",
+        "lang": "en",
+        "scenario": "standard",
+        "expected": "flooding",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.71189,
+        "margin": 0.03504,
+        "title": "",
+        "description": "Morning downpour turned the bus terminal driveway into a deep muddy lake.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-FL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "flooding",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.20218,
+        "margin": 0.01422,
+        "title": "",
+        "description": "இன்று பெய்த பெருமழையால் பேருந்து நிலையச் சாலை முழுவதும் வெள்ளம் சூழ்ந்தது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-PH-04",
+        "lang": "ms",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "streetlight_out",
+        "decision": "text_only",
+        "score": 0.66514,
+        "margin": 0.15911,
+        "title": "",
+        "description": "Permukaan aspal berhampiran simpang lampu pecah dan berlubang besar.",
+        "negative_override_blocked": true
+      },
+      {
+        "id": "TE-PH-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.2134,
+        "margin": 0.03541,
+        "title": "",
+        "description": "மருந்தகம் முன்னுள்ள தார் சாலையில் ஆழமான குழி விழுந்து வாகனங்கள் தடுமாறுகின்றன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-ID-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "illegal_dumping",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.20468,
+        "margin": 0.02554,
+        "title": "",
+        "description": "சமுதாயக்கூடம் பின்புறம் பழைய மெத்தைகளும் உடைந்த கற்களும் சட்டவிரோதமாகக் கொட்டப்பட்டுள்ளன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-SL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "streetlight_out",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.20231,
+        "margin": 0.0115,
+        "title": "",
+        "description": "ரயில் நிலையம் செல்லும் சாலையின் தெருவிளக்குகள் மூன்று நாட்களாக அணைந்துள்ளன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-BO-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "bad_odour",
+        "got": "insufficient_information",
+        "decision": "insufficient_evidence",
+        "score": 0.2192,
+        "margin": 0.01654,
+        "title": "",
+        "description": "மாலை நேரத்தில் குடியிருப்பு பகுதி முழுவதும் தாங்க முடியாத துர்நாற்றம் வீசுகிறது.",
+        "negative_override_blocked": false
+      }
+    ]
+  },
+  "malaysian_test_top2_zhta": {
+    "name": "Malaysian test | top2_mean | ZH+TA on",
+    "correct": 78,
+    "total": 85,
+    "accuracy": 0.9176,
+    "scope_correct": 80,
+    "review_flagged": 42,
+    "priority_core_en_ms_manglish": {
+      "correct": 65,
+      "total": 67,
+      "accuracy": 0.9701
+    },
+    "tamil_experimental": {
+      "correct": 4,
+      "total": 9
+    },
+    "by_language": {
+      "en": {
+        "correct": 22,
+        "total": 23
+      },
+      "manglish": {
+        "correct": 15,
+        "total": 15
+      },
+      "ms": {
+        "correct": 17,
+        "total": 18
+      },
+      "ta": {
+        "correct": 4,
+        "total": 9
+      },
+      "typo_slang": {
+        "correct": 11,
+        "total": 11
+      },
+      "zh": {
+        "correct": 9,
+        "total": 9
+      }
+    },
+    "by_scenario": {
+      "both_vague": {
+        "correct": 1,
+        "total": 1
+      },
+      "compound_supported": {
+        "correct": 1,
+        "total": 2
+      },
+      "demo14_case": {
+        "correct": 1,
+        "total": 1
+      },
+      "demo17_desc_only": {
+        "correct": 1,
+        "total": 1
+      },
+      "documents": {
+        "correct": 1,
+        "total": 1
+      },
+      "electricity": {
+        "correct": 1,
+        "total": 1
+      },
+      "internet": {
+        "correct": 4,
+        "total": 4
+      },
+      "misleading_title": {
+        "correct": 2,
+        "total": 2
+      },
+      "misleading_title_unsupported_desc": {
+        "correct": 2,
+        "total": 2
+      },
+      "negated_odour": {
+        "correct": 1,
+        "total": 1
+      },
+      "noise": {
+        "correct": 1,
+        "total": 1
+      },
+      "odour_block_x": {
+        "correct": 2,
+        "total": 2
+      },
+      "other_municipal": {
+        "correct": 1,
+        "total": 1
+      },
+      "resolved": {
+        "correct": 1,
+        "total": 1
+      },
+      "standard": {
+        "correct": 34,
+        "total": 40
+      },
+      "traffic_light": {
+        "correct": 4,
+        "total": 4
+      },
+      "typo": {
+        "correct": 11,
+        "total": 11
+      },
+      "vague": {
+        "correct": 5,
+        "total": 5
+      },
+      "vague_desc_good_title": {
+        "correct": 1,
+        "total": 1
+      },
+      "water_supply": {
+        "correct": 3,
+        "total": 3
+      }
+    },
+    "misses": [
+      {
+        "id": "TE-BD-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "blocked_drain",
+        "got": "illegal_dumping",
+        "decision": "text_only",
+        "score": 0.94641,
+        "margin": 0.06513,
+        "title": "",
+        "description": "சந்தை பின்புறக் கால்வாயில் இலைகளும் பிளாஸ்டிக்கும் அடைத்து தண்ணீர் தேங்கி நிற்கிறது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-FL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "flooding",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.94033,
+        "margin": 0.02859,
+        "title": "",
+        "description": "இன்று பெய்த பெருமழையால் பேருந்து நிலையச் சாலை முழுவதும் வெள்ளம் சூழ்ந்தது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-PH-04",
+        "lang": "ms",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "streetlight_out",
+        "decision": "text_only",
+        "score": 0.65971,
+        "margin": 0.17354,
+        "title": "",
+        "description": "Permukaan aspal berhampiran simpang lampu pecah dan berlubang besar.",
+        "negative_override_blocked": true
+      },
+      {
+        "id": "TE-PH-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "pothole",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.94793,
+        "margin": 0.04205,
+        "title": "",
+        "description": "மருந்தகம் முன்னுள்ள தார் சாலையில் ஆழமான குழி விழுந்து வாகனங்கள் தடுமாறுகின்றன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-SL-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "streetlight_out",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.94767,
+        "margin": 0.03547,
+        "title": "",
+        "description": "ரயில் நிலையம் செல்லும் சாலையின் தெருவிளக்குகள் மூன்று நாட்களாக அணைந்துள்ளன.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-BO-09",
+        "lang": "ta",
+        "scenario": "standard",
+        "expected": "bad_odour",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.94533,
+        "margin": 0.03826,
+        "title": "",
+        "description": "மாலை நேரத்தில் குடியிருப்பு பகுதி முழுவதும் தாங்க முடியாத துர்நாற்றம் வீசுகிறது.",
+        "negative_override_blocked": false
+      },
+      {
+        "id": "TE-CP-01",
+        "lang": "en",
+        "scenario": "compound_supported",
+        "expected": "pothole",
+        "got": "insufficient_information",
+        "decision": "ambiguous_review",
+        "score": 0.76072,
+        "margin": 0.03373,
+        "title": "",
+        "description": "Traffic light is down and there is a deep pothole right at the junction.",
+        "negative_override_blocked": true
+      }
+    ]
+  },
+  "trained_head_experiment": {
+    "C": 10.0,
+    "accuracy": 0.8228,
+    "macro_f1": 0.8302,
+    "total": 79
+  },
+  "latin_script_zhta_interference_count": 0
+}

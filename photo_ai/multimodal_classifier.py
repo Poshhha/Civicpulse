@@ -2,32 +2,304 @@ import re
 from functools import cached_property
 
 from .image_classifier import ImageClassifier
-from .text_classifier import TextClassifier
+from .text_classifier import (
+    AMBIGUITY_MARGIN,
+    TextClassifier,
+    detect_normal_or_resolved_statement,
+    detect_unsupported_topics,
+    has_supported_cue,
+    is_negated_clause,
+    normalize_malaysian_text,
+    reports_odour,
+)
 from .visual_evidence import VisualEvidenceExtractor
 
 
-ODOUR = re.compile(r"\b(?:smells?|smelly|stinks?|stench|reeks?|odou?rs?|bau|berbau|busuk|busuknya|hanyir)\b", re.I)
-NEGATED = re.compile(r"\b(?:no|not|without|never|doesn['\u2019]?t|don['\u2019]?t|tiada|tanpa|tak|tidak|bukan|x)\b", re.I)
-
-
 VAGUE_WORDS = {
-    "a", "all", "and", "area", "bad", "dan", "dekat", "di", "dirty", "here", "ini", "itu",
-    "is", "its", "it", "kotor", "lah", "look", "looks", "like", "macam", "sangat",
-    "sini", "so", "teruk", "that", "the", "there", "this", "very", "water", "air",
-    "bau", "odour", "odor", "smell", "takung", "bertakung", "problem", "issue", "masalah",
+    "a", "ada", "again", "all", "and", "area", "asap", "bad", "berlaku", "check", "condition",
+    "dah", "dan", "dekat", "di", "dirty", "fast", "fix", "got", "hal", "happening", "help",
+    "here", "ini", "inspect", "issue", "is", "its", "it", "juga", "jugak", "kat", "kindly",
+    "kotor", "kot", "lagi", "lah", "leh", "like", "lokasi", "look", "looks", "lor", "macam",
+    "masalah", "masih", "matter", "meh", "need", "ni", "pls", "please", "plz", "perkara",
+    "problem", "pun", "really", "rosak", "sangat", "see", "seee", "semula", "serious", "serius",
+    "sini", "situation", "so", "solve", "something", "still", "sudah", "takung", "bertakung",
+    "tempat", "tengok", "teruk", "thank", "thanks", "that", "the", "there", "thing", "things",
+    "this", "tolong", "tlg", "tq", "tqvm", "urgent", "very", "water", "air", "bau", "odour",
+    "odor", "smell", "now", "today", "hari", "sekarang", "cepat", "segera",
+    "这里", "看看", "有问题", "请检查", "麻烦", "இங்கே", "பாருங்கள்", "பிரச்சனை", "உதவி",
 }
+
+VAGUE_ZH_TA_RE = re.compile(
+    r"^(?:这里|这边|此处)?(?:一直|又)?(?:有问题|有状况|不太对|出问题了?)(?:[，,。！？\s]*(?:请|麻烦)?(?:检查|看看|处理|查看)(?:一下)?)?[。！？.!\s]*$"
+    r"|^(?:இங்கே|இங்கு)?\s*(?:பிரச்சனை|பிரச்சினை|சிக்கல்)\s*(?:உள்ளது|இருக்கிறது)?[,.!\s]*(?:பாருங்கள்|சரி\s*செய்யுங்கள்|உதவுங்கள்)?[,.!\s]*$",
+)
+
+TEXT_MIN_MATCH = 0.40
+TITLE_CONTRADICTION_MIN_MATCH = 0.50
 
 
 def vague_description(description):
-    words = re.findall(r"[^\W\d_]+", description.casefold())
-    return not words or all(word in VAGUE_WORDS for word in words)
+    normalized = normalize_malaysian_text(description or "")
+    if not normalized:
+        return True
+    if VAGUE_ZH_TA_RE.match(normalized):
+        return True
+    words = re.findall(r"[^\W\d_]+", normalized.casefold())
+    if not words:
+        return True
+    stripped = re.sub(r"[\s.,!?;:。！？；]+", "", normalized)
+    if stripped in VAGUE_WORDS:
+        return True
+    return all(word in VAGUE_WORDS for word in words)
 
 
-def reports_odour(description):
-    clauses = re.split(r"[.,!?\n;]|\b(?:but|tetapi|tapi|namun)\b", description, flags=re.I)
-    return any(ODOUR.search(part) and not NEGATED.search(part)
-               and not re.search(r"\b(?:gone|resolved|hilang|wangi|fragrant|pleasant|nice)\b", part, re.I)
-               for part in clauses)
+def _text_top_margin(text_result):
+    if not text_result:
+        return None
+    if text_result.get("top_margin") is not None:
+        return float(text_result["top_margin"])
+    scores = sorted((text_result.get("category_scores") or {}).values(), reverse=True)
+    if len(scores) >= 2:
+        return float(scores[0] - scores[1])
+    return None
+
+
+def _clean_title(title, description):
+    t = (title or "").strip()
+    d = (description or "").strip()
+    if not t or t.casefold() == "photo report":
+        return ""
+    if d and t.casefold() in d.casefold():
+        return ""
+    return t
+
+
+def _combine_title_and_description(title, description):
+    sep = "" if title.endswith((".", "!", "?", "。", "！", "？")) else "."
+    return f"{title}{sep} {description}"
+
+
+def _call_text_classify(text_classifier, text, *, include_embedding):
+    """Support both full TextClassifier and single-arg mocks in legacy tests."""
+    if include_embedding:
+        return text_classifier.classify(text)
+    try:
+        return text_classifier.classify(text, include_embedding=False)
+    except TypeError as exc:
+        if "include_embedding" not in str(exc):
+            raise
+        return text_classifier.classify(text)
+
+
+def _evaluate_single_text(text_classifier, text, *, include_embedding):
+    """Evaluate a single text string with all guardrails before fusion."""
+    result = _call_text_classify(text_classifier, text, include_embedding=include_embedding)
+    reasons = []
+    vague = vague_description(text) and not (
+        reports_odour(text) and re.search(r"\bbad\b", text, re.I)
+    )
+
+    # Read rule-based signals even if caller passed a minimal mock TextClassifier
+    unsupported_topics = list(result.get("unsupported_topics") or [])
+    if "unsupported_topics" not in result:
+        unsupported_topics = detect_unsupported_topics(text)
+        if detect_normal_or_resolved_statement(text) and "status_normal_or_resolved" not in unsupported_topics:
+            unsupported_topics.append("status_normal_or_resolved")
+    compound_supported = bool(
+        result.get("compound_supported")
+        if "compound_supported" in result
+        else (unsupported_topics and has_supported_cue(text))
+    )
+
+    # Vague text must be checked BEFORE treating weak cosine scores as out-of-scope
+    # so short notes like "Problem kat sini lagi, pls check." can recover from title.
+    if vague:
+        return {
+            "raw": result,
+            "valid": False,
+            "out_of_scope": False,
+            "ambiguous": False,
+            "vague": True,
+            "weak": False,
+            "scope_status": "insufficient_information",
+            "unsupported_topics": [],
+            "reasons": ["Description is too general to identify an issue."],
+        }
+
+    # Explicit rule-based unsupported topic without any supported compound issue
+    if unsupported_topics and not compound_supported:
+        readable = ", ".join(t.replace("_", " ") for t in unsupported_topics)
+        return {
+            "raw": result,
+            "valid": False,
+            "out_of_scope": True,
+            "ambiguous": False,
+            "vague": False,
+            "weak": False,
+            "scope_status": "unsupported",
+            "unsupported_topics": unsupported_topics,
+            "reasons": [f"Complaint appears unrelated to the 6 supported categories ({readable})."],
+        }
+
+    if result.get("out_of_scope") and not compound_supported:
+        return {
+            "raw": result,
+            "valid": False,
+            "out_of_scope": True,
+            "ambiguous": False,
+            "vague": False,
+            "weak": False,
+            "scope_status": "unsupported",
+            "unsupported_topics": unsupported_topics,
+            "reasons": ["Description may be unrelated to supported complaint categories."],
+        }
+
+    score = float(result.get("matching_score") or 0.0)
+    if score < TEXT_MIN_MATCH:
+        return {
+            "raw": result,
+            "valid": False,
+            "out_of_scope": False,
+            "ambiguous": False,
+            "vague": False,
+            "weak": True,
+            "scope_status": "insufficient_information",
+            "unsupported_topics": unsupported_topics,
+            "reasons": ["Weak text category match."],
+        }
+
+    text_category = result.get("category")
+    if text_category == "bad_odour":
+        if not reports_odour(text):
+            return {
+                "raw": result,
+                "valid": False,
+                "out_of_scope": False,
+                "ambiguous": False,
+                "vague": False,
+                "weak": False,
+                "scope_status": "insufficient_information",
+                "unsupported_topics": unsupported_topics,
+                "reasons": ["No clear affirmative smell report. Check the description."],
+            }
+        reasons.append("Odour cannot be verified visually.")
+
+    if compound_supported:
+        readable = ", ".join(t.replace("_", " ") for t in unsupported_topics)
+        reasons.append(
+            f"Complaint mentions an unsupported topic ({readable}) alongside a possible supported issue. Officer review required."
+        )
+
+    margin = _text_top_margin(result)
+    ambiguous = bool(result.get("ambiguous")) or (margin is not None and margin < AMBIGUITY_MARGIN)
+    if ambiguous:
+        second_cat = result.get("second_category")
+        second_score = result.get("second_score")
+        if second_cat is None and isinstance(result.get("category_scores"), dict):
+            ranked = sorted(result["category_scores"].items(), key=lambda x: x[1], reverse=True)
+            if len(ranked) >= 2:
+                second_cat, second_score = ranked[1]
+        detail = (
+            f" ({text_category}: {score:.3f} vs {second_cat}: {float(second_score):.3f})"
+            if second_cat is not None and second_score is not None
+            else ""
+        )
+        return {
+            "raw": result,
+            "valid": False,
+            "out_of_scope": False,
+            "ambiguous": True,
+            "vague": False,
+            "weak": False,
+            "scope_status": "insufficient_information",
+            "unsupported_topics": unsupported_topics,
+            "reasons": [f"Top two text categories are too close{detail}. Officer review required."],
+        }
+
+    return {
+        "raw": result,
+        "valid": True,
+        "out_of_scope": False,
+        "ambiguous": False,
+        "vague": False,
+        "weak": False,
+        "scope_status": "needs_review" if reasons else "supported",
+        "unsupported_topics": unsupported_topics,
+        "reasons": reasons,
+    }
+
+
+def _resolve_text_assessment(text_classifier, description, title, *, include_embedding):
+    """Apply title/description priority so misleading titles never override clear descriptions."""
+    raw_desc = (description or "").strip()
+    clean_title = _clean_title(title, raw_desc)
+
+    if not raw_desc and not clean_title:
+        return None
+
+    if not raw_desc and clean_title:
+        ev = _evaluate_single_text(text_classifier, clean_title, include_embedding=include_embedding)
+        ev["reasons"].append("Assessed using complaint title only because description was empty.")
+        ev["text_source"] = "title_only"
+        ev["title_used"] = True
+        if ev["valid"]:
+            ev["scope_status"] = "needs_review"
+        return ev
+
+    desc_ev = _evaluate_single_text(text_classifier, raw_desc, include_embedding=include_embedding)
+    desc_ev["text_source"] = "description"
+    desc_ev["title_used"] = False
+
+    if not clean_title:
+        return desc_ev
+
+    # Clear description (either valid supported category OR clearly unsupported) ALWAYS wins.
+    if desc_ev["valid"] or desc_ev["out_of_scope"]:
+        title_ev = _evaluate_single_text(text_classifier, clean_title, include_embedding=False)
+        title_cat = (title_ev["raw"] or {}).get("category")
+        desc_cat = (desc_ev["raw"] or {}).get("category")
+        title_score = float((title_ev["raw"] or {}).get("matching_score") or 0.0)
+
+        if desc_ev["valid"] and title_ev["valid"] and title_cat != desc_cat and title_score >= TITLE_CONTRADICTION_MIN_MATCH:
+            desc_ev["reasons"].append(
+                f"Title suggests {title_cat.replace('_', ' ')} while description suggests {desc_cat.replace('_', ' ')}; description was prioritized. Officer review required."
+            )
+            desc_ev["scope_status"] = "needs_review"
+        elif desc_ev["valid"] and title_ev["out_of_scope"]:
+            desc_ev["reasons"].append(
+                "Title appears unrelated to supported categories while description describes a supported issue; description was prioritized. Officer review required."
+            )
+            desc_ev["scope_status"] = "needs_review"
+        elif desc_ev["out_of_scope"] and title_ev["valid"] and title_score >= TITLE_CONTRADICTION_MIN_MATCH:
+            desc_ev["reasons"].append(
+                f"Title suggests {title_cat.replace('_', ' ')}, but description is outside supported scope; description was prioritized. Officer review required."
+            )
+        return desc_ev
+
+    # Description was vague, weak, or ambiguous -> try title + description context.
+    combined = _combine_title_and_description(clean_title, raw_desc)
+    comb_ev = _evaluate_single_text(text_classifier, combined, include_embedding=include_embedding)
+    comb_ev["text_source"] = "title_and_description"
+    comb_ev["title_used"] = True
+    if comb_ev["valid"]:
+        comb_ev["reasons"].append(
+            "Description was brief or unclear; complaint title was used for context. Officer review required."
+        )
+        comb_ev["scope_status"] = "needs_review"
+        return comb_ev
+    if comb_ev["out_of_scope"]:
+        if vague_description(clean_title) and vague_description(raw_desc):
+            comb_ev["out_of_scope"] = False
+            comb_ev["vague"] = True
+            comb_ev["scope_status"] = "insufficient_information"
+            comb_ev["reasons"] = ["Both title and description are too general to identify an issue."]
+            return comb_ev
+        comb_ev["reasons"].append(
+            "Description was brief; combined with title, the complaint appears outside the 6 supported categories."
+        )
+        return comb_ev
+    # Still vague, weak, or ambiguous even with title.
+    return comb_ev
 
 
 class MultimodalClassifier:
@@ -43,69 +315,75 @@ class MultimodalClassifier:
         clip = self.evidence_extractor
         return ImageClassifier(model=clip.model, processor=clip.processor, device=clip.device)
 
-    def analyse(self, image_path=None, description="", *, include_embedding=True):
-        description = (description or "").strip()
-        if not image_path and not description:
+    def analyse(self, image_path=None, description="", *, title="", include_embedding=True):
+        raw_desc = (description or "").strip()
+        raw_title = (title or "").strip()
+        if not image_path and not raw_desc and not _clean_title(raw_title, raw_desc):
             raise ValueError("Provide an image or description.")
 
         review_reasons = []
         image_result = self.image_classifier.classify(image_path) if image_path else None
-        text_result = None
-        if description:
-            text_result = (self.text_classifier.classify(description) if include_embedding
-                           else self.text_classifier.classify(description, include_embedding=False))
+        text_ev = _resolve_text_assessment(
+            self.text_classifier, raw_desc, raw_title, include_embedding=include_embedding
+        )
+        text_result = text_ev["raw"] if text_ev else None
 
         # Scores from the two models have different scales. Never compare them directly.
         image_out_of_scope = bool(image_result and image_result.get("out_of_scope"))
-        text_out_of_scope = bool(text_result and text_result.get("out_of_scope"))
+        text_out_of_scope = bool(text_ev and text_ev["out_of_scope"])
         valid_image = bool(image_result and not image_out_of_scope)
-        valid_text = bool(text_result and not text_out_of_scope)
+        valid_text = bool(text_ev and text_ev["valid"])
+
         if image_out_of_scope:
             review_reasons.append("Photograph may be unrelated to supported complaint categories.")
-        if text_out_of_scope:
-            review_reasons.append("Description may be unrelated to supported complaint categories.")
         if valid_image and image_result["matching_score"] < 0.60:
             review_reasons.append("Weak image category match.")
             valid_image = False
-        if valid_text and text_result["matching_score"] < 0.40:
-            review_reasons.append("Weak text category match.")
-            valid_text = False
+
+        if text_ev:
+            review_reasons.extend(text_ev["reasons"])
 
         image_category = image_result["category"] if image_result else None
         text_category = text_result["category"] if text_result else None
-        if valid_text and vague_description(description) and not (
-            reports_odour(description) and re.search(r"\bbad\b", description, re.I)
-        ):
-            review_reasons.append("Description is too general to identify an issue.")
-            valid_text = False
-        if valid_text and text_category == "bad_odour":
-            if not reports_odour(description):
-                valid_text = False
-                review_reasons.append("No clear affirmative smell report. Check the description.")
-            else:
-                review_reasons.append("Odour cannot be verified visually.")
 
         category = None
+        scope_status = "insufficient_information"
         if valid_image and valid_text:
             if image_category == text_category:
                 category, decision = image_category, "image_text_agreement"
+                scope_status = "needs_review" if review_reasons else "supported"
             else:
                 review_reasons.append("Image and text suggest different categories.")
                 scores = sorted(image_result["category_scores"].values(), reverse=True)
-                strong = (image_result["matching_score"] >= 0.90 and len(scores) >= 2
-                          and scores[0] - scores[1] >= 0.30)
+                strong = (
+                    image_result["matching_score"] >= 0.90
+                    and len(scores) >= 2
+                    and scores[0] - scores[1] >= 0.30
+                )
                 if strong and text_category != "bad_odour":
                     category, decision = image_category, "strong_image_preference"
+                    scope_status = "needs_review"
                 else:
                     decision = "conflict_review"
+                    scope_status = "insufficient_information"
         elif valid_image:
             category = image_category
             decision = "image_preference_invalid_text" if text_result else "image_only"
+            scope_status = "needs_review" if review_reasons else "supported"
         elif valid_text:
             category = text_category
             decision = "text_preference_invalid_image" if image_result else "text_only"
+            scope_status = "needs_review" if review_reasons else "supported"
         else:
-            decision = "insufficient_evidence" if not (image_out_of_scope or text_out_of_scope) else "out_of_scope"
+            if text_ev and text_ev["ambiguous"]:
+                decision = "ambiguous_review"
+                scope_status = "insufficient_information"
+            elif image_out_of_scope or text_out_of_scope:
+                decision = "out_of_scope"
+                scope_status = "unsupported"
+            else:
+                decision = "insufficient_evidence"
+                scope_status = "insufficient_information"
 
         # Only probe the image model's own category. A text guess must not
         # manufacture extra visual cues for a conflicting category.
@@ -119,18 +397,16 @@ class MultimodalClassifier:
         return {
             "category": category,
             "decision_method": decision,
-
+            "scope_status": scope_status,
+            "unsupported_topics": text_ev["unsupported_topics"] if text_ev else [],
+            "text_source": text_ev["text_source"] if text_ev else None,
+            "title_used": bool(text_ev["title_used"]) if text_ev else False,
             "image_prediction": image_result,
             "text_prediction": text_result,
-
             "visual_evidence": visual_evidence,
-
             "text_embedding": (
-                text_result.get("embedding")
-                if text_result
-                else None
+                text_result.get("embedding") if text_result else None
             ),
-
             "review_required": review_required,
             "review_reasons": review_reasons,
             "accepted": accepted,

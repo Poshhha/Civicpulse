@@ -472,7 +472,7 @@ async def create_complaint(
         if category is None:
             from backend.ai_service import classify_submission
             photo = await run_in_threadpool(classify_submission, dict(
-                complaint_id=complaint_id, image_path=image_path, description=description, category=None))
+                complaint_id=complaint_id, image_path=image_path, title=title, description=description, category=None))
             detected = photo.get('category')
             state = 'review'
             if detected and not photo.get('review_required', True):

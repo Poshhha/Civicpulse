@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from .output_adapter import prepare_output
 
@@ -18,25 +17,27 @@ def get_ai_model():
     )
 
 
-
-def analyse_complaint(image_path=None, description="", *, include_embedding=True):
-
-    if not image_path and not (description or "").strip():
+def analyse_complaint(image_path=None, description="", *, title="", include_embedding=True):
+    clean_desc = (description or "").strip()
+    clean_title = (title or "").strip()
+    if clean_title.casefold() == "photo report":
+        clean_title = ""
+    if not image_path and not clean_desc and not clean_title:
         raise ValueError(
             "Provide an image or description."
         )
 
     result = get_ai_model().analyse(
         image_path=image_path,
-        description=description, include_embedding=include_embedding
+        description=description,
+        title=title,
+        include_embedding=include_embedding,
     )
 
     return prepare_output(result)
 
 
-
 def embed_text(description):
-
     if not description or not description.strip():
         raise ValueError(
             "Description cannot be empty."
@@ -46,8 +47,7 @@ def embed_text(description):
 
 
 def extract_visual_evidence(image_path, category):
-
     return get_ai_model().evidence_extractor.analyze(
         image_path,
-        category
+        category,
     )

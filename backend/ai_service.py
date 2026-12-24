@@ -54,6 +54,8 @@ def photo_analysis(row):
     from pathlib import Path
     from uuid import UUID
     description = row.get('description') or ''
+    title = row.get('title') or ''
+    usable_title = '' if title.strip().casefold() == 'photo report' else title.strip()
     result = None
     if row.get('image_path'):
         from fastapi import HTTPException
@@ -63,13 +65,13 @@ def photo_analysis(row):
             with TemporaryDirectory() as folder:
                 path = Path(folder) / ('photo' + suffix)
                 path.write_bytes(data)
-                result = analyse_complaint(image_path=str(path), description=description, include_embedding=False)
+                result = analyse_complaint(image_path=str(path), description=description, title=title, include_embedding=False)
         except (HTTPException, OSError, ValueError):
             logger.warning("Photo unavailable or invalid, checking text only.")
     if result is None:
-        if not description.strip():
+        if not description.strip() and not usable_title:
             return {'status': 'insufficient_evidence', 'reason': 'No usable photo or description.'}
-        result = analyse_complaint(description=description, include_embedding=False)
+        result = analyse_complaint(description=description, title=title, include_embedding=False)
         if row.get('image_path'):
             result['review_required'] = True
             result['review_reasons'].append('Photograph unavailable. Only text was assessed.')
