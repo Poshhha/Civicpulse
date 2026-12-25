@@ -16,6 +16,7 @@ from fastapi.encoders import jsonable_encoder
 from backend.auth import require_role
 from backend.database import get_connection
 from backend.ai_routes import PATTERN_WINDOW
+from shared.analysis_version import ANALYSIS_SCHEMA_VERSION
 
 router = APIRouter(prefix='/api/officer-workspace', tags=['Officer Workspace'])
 officer = require_role('officer')
@@ -31,7 +32,7 @@ ACTIVE = {'submitted', 'under_review', 'in_progress'}
 # query timestamp so an update during model inference is also detected.
 
 CONTEXT_CHANGED = f"""(
-    s.result->>'schema_version' IS DISTINCT FROM '1.2.0' OR EXISTS (
+    s.result->>'schema_version' IS DISTINCT FROM '{ANALYSIS_SCHEMA_VERSION}' OR EXISTS (
         SELECT 1 FROM public.complaints n
         WHERE n.complaint_id <> c.complaint_id
           AND n.data_origin IN ('resident_submission','municipal_record')

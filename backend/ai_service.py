@@ -10,6 +10,7 @@ from complaint_intelligence.root_cause import SemanticSimilarity, rank_hypothese
 from complaint_intelligence.pattern_finder.features import parse_time
 from analytics.civic_risk_radar import detect_hotspots
 from analytics.smart_priority import assess_priority
+from shared.analysis_version import ANALYSIS_SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
 LOCK = RLock()
@@ -142,7 +143,7 @@ def analyse(row, candidates, *, live_at=None):
     if is_synthetic:
         limitations.insert(0, 'Synthetic/demo analysis: isolated from live operational statistics, genuine complaint pools, and external council referrals.')
     return {
-        'schema_version': '1.3.0',
+        'schema_version': ANALYSIS_SCHEMA_VERSION,
         'context_as_of': live_at.isoformat() if live_at else None,
         'data_origin': current['data_origin'],
         'is_synthetic': is_synthetic,
