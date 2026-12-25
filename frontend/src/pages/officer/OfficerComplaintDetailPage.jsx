@@ -314,6 +314,11 @@ function OfficerComplaintDetail({ complaintId }) {
         </div>
       </div>
 
+      {record.data_origin === 'synthetic' && (
+        <Alert variant="warning">
+          <strong>Synthetic / Demo Record:</strong> This complaint is excluded from live operational statistics and genuine complaint candidate pools. External council referrals are disabled.
+        </Alert>
+      )}
       <div ref={analysisRef} style={{ scrollMarginTop: 84 }} />
       <Card
         title={lang==='ms'?'Laporan siasatan':'Investigation report'}

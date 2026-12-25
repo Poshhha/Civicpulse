@@ -14,14 +14,17 @@ from analytics.smart_priority import assess_priority
 logger = logging.getLogger(__name__)
 LOCK = RLock()
 LIVE = {'resident_submission', 'municipal_record'}
+ANALYSABLE = LIVE | {'synthetic'}
 ACTIVE = {'submitted', 'under_review', 'in_progress'}
+GENERIC_PLACEHOLDER_TITLES = {'photo report', 'report', 'issue', 'complaint', 'untitled', 'no title'}
 
 
-def adapt(row, *, at=None):
+def adapt(row, *, at=None, allow_synthetic=False):
     """Translate database UUID/date/status types to the existing AI contract."""
     if not isinstance(row, dict) or not row.get('complaint_id'):
         return None
-    if row.get('data_origin') not in LIVE or row.get('status') not in ACTIVE | {'resolved'}:
+    allowed_origins = {'synthetic'} if allow_synthetic else LIVE
+    if row.get('data_origin') not in allowed_origins or row.get('status') not in ACTIVE | {'resolved'}:
         return None
     r = {k: row.get(k) for k in ('complaint_id', 'description', 'category', 'latitude', 'longitude', 'created_at', 'status', 'resolved_at', 'data_origin')}
     r['complaint_id'] = str(r['complaint_id'])
@@ -55,7 +58,7 @@ def photo_analysis(row):
     from uuid import UUID
     description = row.get('description') or ''
     title = row.get('title') or ''
-    usable_title = '' if title.strip().casefold() == 'photo report' else title.strip()
+    usable_title = '' if title.strip().casefold() in GENERIC_PLACEHOLDER_TITLES else title.strip()
     result = None
     if row.get('image_path'):
         from fastapi import HTTPException
@@ -78,7 +81,14 @@ def photo_analysis(row):
     result.pop('text_embedding', None)
     if result.get('text_prediction'):
         result['text_prediction'].pop('embedding', None)
-    return {**result, 'resident_category': row['category'], 'status': 'review_required'}
+    origin = row.get('data_origin')
+    return {
+        **result,
+        'resident_category': row['category'],
+        'data_origin': origin,
+        'is_synthetic': origin == 'synthetic',
+        'status': 'review_required',
+    }
 
 
 def classify_submission(row):
@@ -87,14 +97,16 @@ def classify_submission(row):
 
 
 def analyse(row, candidates, *, live_at=None):
-    current = adapt(row)
+    is_synthetic = isinstance(row, dict) and row.get('data_origin') == 'synthetic'
+    current = adapt(row, allow_synthetic=is_synthetic)
     if current is None:
-        return {'status': 'not_applicable', 'reason': 'Only non-rejected live complaints are analysed.', 'review_required': True}
+        return {'status': 'not_applicable', 'reason': 'Only non-rejected live or synthetic demo complaints are analysed.', 'review_required': True}
     # Keep historical evaluation and recurrence anchored to submission.
+    # Strictly isolate synthetic complaints to a synthetic-only candidate pool.
     at = parse_time(row['created_at'])
     history, context = [], []
     for candidate in candidates:
-        report = adapt(candidate)
+        report = adapt(candidate, allow_synthetic=is_synthetic)
         if report is None or report['complaint_id'] == current['complaint_id']:
             continue
         try:
@@ -102,7 +114,7 @@ def analyse(row, candidates, *, live_at=None):
         except (ValueError, TypeError, OverflowError):
             continue
         if created <= at:
-            historical = adapt(candidate, at=at)
+            historical = adapt(candidate, at=at, allow_synthetic=is_synthetic)
             if historical:
                 history.append(historical)
         if live_at is not None and created <= live_at:
@@ -122,7 +134,30 @@ def analyse(row, candidates, *, live_at=None):
             c = attempt('Comeback Detector', lambda: detect_recurrence(current, history), {'recurrence_status': 'unavailable', 'history_records': []})
         root = attempt('Root-Cause Detective', lambda: rank_hypotheses(current, similarity=get_root_similarity(), nearby_complaints=p.get('nearby_complaints', []), history=c.get('history_records', [])), {'hypotheses': []})
     priority = attempt('Smart Priority Assistant', lambda: assess_priority(row, pattern=p, comeback=c))
-    return {'schema_version': '1.2.0', 'context_as_of': live_at.isoformat() if live_at else None, 'photo_identifier': photo, 'status': 'review_required', 'complaint_id': current['complaint_id'], 'review_required': True, 'pattern_finder': p, 'comeback_detector': c, 'root_cause': root, 'smart_priority': priority, 'limitations': ['Resident category is unchanged; available AI visual evidence informs root-cause hypotheses. Priority uses reported text and contextual signals, not inferred hazards.', 'Current database status is not a full historical status audit.', 'No inferred result confirms an incident, cause or recurrence.']}
+    limitations = [
+        'Resident category is unchanged; available AI visual evidence informs root-cause hypotheses. Priority uses reported text and contextual signals, not inferred hazards.',
+        'Current database status is not a full historical status audit.',
+        'No inferred result confirms an incident, cause or recurrence.',
+    ]
+    if is_synthetic:
+        limitations.insert(0, 'Synthetic/demo analysis: isolated from live operational statistics, genuine complaint pools, and external council referrals.')
+    return {
+        'schema_version': '1.3.0',
+        'context_as_of': live_at.isoformat() if live_at else None,
+        'data_origin': current['data_origin'],
+        'is_synthetic': is_synthetic,
+        'analysis_scope': 'synthetic_demo' if is_synthetic else 'operational_live',
+        'external_referral_allowed': not is_synthetic,
+        'photo_identifier': photo,
+        'status': 'review_required',
+        'complaint_id': current['complaint_id'],
+        'review_required': True,
+        'pattern_finder': p,
+        'comeback_detector': c,
+        'root_cause': root,
+        'smart_priority': priority,
+        'limitations': limitations,
+    }
 
 
 def radar(rows, *, window_days=30, as_of=None):

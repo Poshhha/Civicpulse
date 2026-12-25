@@ -11,6 +11,7 @@ from .text_classifier import (
     is_negated_clause,
     normalize_malaysian_text,
     reports_odour,
+    split_clauses,
 )
 from .visual_evidence import VisualEvidenceExtractor
 
@@ -36,6 +37,46 @@ VAGUE_ZH_TA_RE = re.compile(
 
 TEXT_MIN_MATCH = 0.40
 TITLE_CONTRADICTION_MIN_MATCH = 0.50
+GENERIC_PLACEHOLDER_TITLES = {
+    "photo report",
+    "report",
+    "issue",
+    "complaint",
+    "untitled",
+    "no title",
+}
+TAMIL_SCRIPT_RE = re.compile(r"[\u0B80-\u0BFF]")
+SUPPORTED_CUE_PATTERNS = {
+    "blocked_drain": re.compile(r"\b(?:drain|drains|longkang|parit|clogged|blocked|tersumbat|sewer)\b", re.I),
+    "flooding": re.compile(r"\b(?:flood|flooding|flooded|banjir|submerged|waterlogged)\b", re.I),
+    "pothole": re.compile(r"\b(?:pothole|potholes|lubang\s+jalan|berlubang|crater|damaged\s+road)\b", re.I),
+    "illegal_dumping": re.compile(r"\b(?:illegal\s+dump|dumping|rubbish|trash|garbage|sampah|waste\s+pile)\b", re.I),
+    "streetlight_out": re.compile(r"\b(?:streetlight|street\s+light|lamp\s+post|lampu\s+jalan|dark\s+road|light\s+out)\b", re.I),
+    "bad_odour": re.compile(r"\b(?:odour|odor|smell|stink|stench|bau\s+busuk|busuk|foul\s+smell)\b", re.I),
+}
+
+
+def _contains_tamil(text):
+    return bool(TAMIL_SCRIPT_RE.search(text or ""))
+
+
+def _detect_explicit_issues(text):
+    """Identify distinct supported categories explicitly supported by text cues.
+    Close model scores alone never qualify as multiple issues."""
+    normalized = normalize_malaysian_text(text or "")
+    if not normalized:
+        return []
+    found = []
+    for cat, pattern in SUPPORTED_CUE_PATTERNS.items():
+        if cat == "bad_odour":
+            if reports_odour(normalized):
+                found.append(cat)
+            continue
+        for clause in split_clauses(normalized):
+            if pattern.search(clause) and not is_negated_clause(clause):
+                found.append(cat)
+                break
+    return found
 
 
 def vague_description(description):
@@ -67,7 +108,7 @@ def _text_top_margin(text_result):
 def _clean_title(title, description):
     t = (title or "").strip()
     d = (description or "").strip()
-    if not t or t.casefold() == "photo report":
+    if not t or t.casefold() in GENERIC_PLACEHOLDER_TITLES:
         return ""
     if d and t.casefold() in d.casefold():
         return ""
@@ -319,7 +360,7 @@ class MultimodalClassifier:
         raw_desc = (description or "").strip()
         raw_title = (title or "").strip()
         if not image_path and not raw_desc and not _clean_title(raw_title, raw_desc):
-            raise ValueError("Provide an image or description.")
+            raise ValueError("Provide an image, description, or meaningful title.")
 
         review_reasons = []
         image_result = self.image_classifier.classify(image_path) if image_path else None
@@ -364,6 +405,10 @@ class MultimodalClassifier:
                     category, decision = image_category, "strong_image_preference"
                     scope_status = "needs_review"
                 else:
+                    if text_category == "bad_odour":
+                        review_reasons.append(
+                            "Bad odour text evidence was preserved; conflicting visual evidence still requires officer review."
+                        )
                     decision = "conflict_review"
                     scope_status = "insufficient_information"
         elif valid_image:
@@ -391,6 +436,33 @@ class MultimodalClassifier:
         if valid_image:
             visual_evidence = self.evidence_extractor.analyze(image_path, image_category)["observations"]
 
+        # Mandatory officer review for Tamil complaints (experimental support).
+        effective_text = " ".join(part for part in (_clean_title(raw_title, raw_desc), raw_desc) if part).strip()
+        is_tamil = _contains_tamil(effective_text) or (
+            isinstance(text_result, dict) and str(text_result.get("language") or "").lower() == "ta"
+        )
+        if is_tamil:
+            tamil_note = "Tamil complaint classification remains experimental; mandatory officer review required."
+            if tamil_note not in review_reasons:
+                review_reasons.append(tamil_note)
+            if category is not None and scope_status == "supported":
+                scope_status = "needs_review"
+
+        # Identify multiple issues ONLY when explicit text/evidence cues support >1 category.
+        # Close category scores are treated as uncertainty, never proof of multiple issues.
+        detected_issues = _detect_explicit_issues(effective_text)
+        multi_issue_detected = len(detected_issues) >= 2
+        if multi_issue_detected:
+            issue_note = (
+                "Multiple supported issues explicitly mentioned in complaint text: "
+                + ", ".join(c.replace("_", " ") for c in detected_issues)
+                + ". Officer review required."
+            )
+            if issue_note not in review_reasons:
+                review_reasons.append(issue_note)
+            if category is not None and scope_status == "supported":
+                scope_status = "needs_review"
+
         accepted = category is not None
         review_required = bool(review_reasons) or not accepted
 
@@ -401,6 +473,13 @@ class MultimodalClassifier:
             "unsupported_topics": text_ev["unsupported_topics"] if text_ev else [],
             "text_source": text_ev["text_source"] if text_ev else None,
             "title_used": bool(text_ev["title_used"]) if text_ev else False,
+            "detected_issues": detected_issues,
+            "multi_issue_detected": multi_issue_detected,
+            "tamil_experimental_review": is_tamil,
+            "score_note": (
+                "Image and text model scores use incompatible scales and are uncalibrated "
+                "matching scores, not verified probabilities. They are never averaged."
+            ),
             "image_prediction": image_result,
             "text_prediction": text_result,
             "visual_evidence": visual_evidence,

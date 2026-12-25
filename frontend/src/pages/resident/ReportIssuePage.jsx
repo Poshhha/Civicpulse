@@ -57,7 +57,10 @@ export default function ReportIssuePage() {
     setError('');
     setCreatedId('');
 
-    if (!photo && !form.description.trim()) {
+    const genericTitles = new Set(['photo report', 'report', 'issue', 'complaint', 'untitled', 'no title']);
+    const cleanTitle = form.title.trim();
+    const meaningfulTitle = genericTitles.has(cleanTitle.toLowerCase()) ? '' : cleanTitle;
+    if (!photo && !form.description.trim() && !meaningfulTitle) {
       setError(t('resident.validationRequired'));
       return;
     }

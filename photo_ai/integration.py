@@ -17,14 +17,24 @@ def get_ai_model():
     )
 
 
+GENERIC_PLACEHOLDER_TITLES = {
+    "photo report",
+    "report",
+    "issue",
+    "complaint",
+    "untitled",
+    "no title",
+}
+
+
 def analyse_complaint(image_path=None, description="", *, title="", include_embedding=True):
     clean_desc = (description or "").strip()
     clean_title = (title or "").strip()
-    if clean_title.casefold() == "photo report":
+    if clean_title.casefold() in GENERIC_PLACEHOLDER_TITLES:
         clean_title = ""
     if not image_path and not clean_desc and not clean_title:
         raise ValueError(
-            "Provide an image or description."
+            "Provide an image, description, or meaningful title."
         )
 
     result = get_ai_model().analyse(

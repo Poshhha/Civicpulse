@@ -332,7 +332,7 @@ def get_complaint_photo(
             with connection.cursor(row_factory=dict_row) as cursor:
                 if current_user["role"] == "officer":
                     cursor.execute(
-                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record');",
+                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');",
                         (complaint_id,)
                     )
                 else:
@@ -380,9 +380,16 @@ async def create_complaint(
     )
 ):
 
-    if not description.strip() and image is None:
-        raise HTTPException(400, "Provide a photograph or description.")
-    title = title.strip() or description.strip().split("\n")[0][:100] or "Photo report"
+    generic_titles = {
+        "photo report", "report", "issue", "complaint", "untitled", "no title",
+    }
+    raw_title = title.strip()
+    raw_description = description.strip()
+    meaningful_title = "" if raw_title.casefold() in generic_titles else raw_title
+    if not meaningful_title and not raw_description and image is None:
+        raise HTTPException(400, "Provide a photograph, description, or meaningful title.")
+    title = meaningful_title or (raw_description.split("\n")[0][:100] if raw_description else "Photo report")
+    description = raw_description
 
     if (latitude is None) != (longitude is None):
         raise HTTPException(

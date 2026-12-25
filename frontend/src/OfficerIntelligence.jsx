@@ -130,6 +130,11 @@ export function ComplaintIntelligence({ record, onSaved }) {
   const hasLocation = record.latitude != null && record.longitude != null;
   if (!live || record.status === 'rejected') return null;
   return <div className="cp-ai-wrap">
+    {record.data_origin === 'synthetic' && (
+      <p className="cp-snapshot-note" role="status">
+        <strong>Synthetic / Demo Complaint:</strong> Isolated from live operational statistics and genuine complaint pools. External council referrals are blocked.
+      </p>
+    )}
     <div className="cp-ai-row"><div><h3>Complaint intelligence</h3><p>AI decision support · officer verification required</p></div><div className="cp-snapshot-actions"><button type="button" className="cp-ai-button" disabled={loading} onClick={() => run(record.complaint_id, false)}>{loading ? 'Working…' : data ? 'Analyse again' : 'Analyse Complaint'}</button><button type="button" className="nav-button" disabled={loading} onClick={() => run(record.complaint_id, true)}>Load saved analysis</button></div></div>
     {!hasLocation && <p className="cp-ai-notice">Location is missing. Pattern and recurrence matching require coordinates.</p>}
     {loading && <p role="status">Running the AI modules. First analysis may need to load the models.</p>}
