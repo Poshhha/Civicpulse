@@ -1,4 +1,5 @@
 const ms = {
+  privacy: {"mode": "Mod laporan", "normal": "Biasa", "protected": "Identiti dilindungi", "notice": "Identiti akaun disembunyikan daripada pegawai dan rujukan majlis. Elakkan butiran pengenalan dalam teks atau foto.", "anonymous": "Laporan tanpa nama", "track": "Jejak laporan", "reference": "Kod rujukan", "token": "Token penjejakan", "save": "Simpan kedua-dua nilai sekarang. Token tidak boleh dipulihkan.", "submit": "Hantar", "photoError": "Foto tidak tersedia", "photo": "Lihat foto"},
   brand: {
     name: 'CivicPulse AI',
     tagline: 'Aduan Lebih Pintar. Komuniti Lebih Teguh.',

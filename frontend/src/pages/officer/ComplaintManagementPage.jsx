@@ -265,7 +265,7 @@ export default function ComplaintManagementPage() {
                   <td className="cp-mono">{String(r.complaint_id).slice(0, 8)}…</td>
                   <td>
                     <Link to={`/officer/complaints/${r.complaint_id}${target}`} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {r.title}
+                      {r.title} {['anonymous','identity_protected'].includes(r.reporting_mode) && <span className="cp-badge">{t(r.reporting_mode === 'anonymous' ? 'privacy.anonymous' : 'privacy.protected')}</span>}
                     </Link>
                     {r.address && (
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

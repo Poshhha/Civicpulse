@@ -211,7 +211,7 @@ function OfficerComplaintDetail({ complaintId }) {
       <Card>
         <div className="cp-flex-between" style={{ marginBottom: 12 }}>
           <div className="cp-stack-sm" style={{ gap: 8 }}>
-            <h2 style={{ fontSize: 22 }}>{record.title}</h2>
+            <h2 style={{ fontSize: 22 }}>{record.title}</h2> {['anonymous','identity_protected'].includes(record.reporting_mode) && <span className="cp-badge">{t(record.reporting_mode === 'anonymous' ? 'privacy.anonymous' : 'privacy.protected')}</span>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <CategoryBadge category={record.category} />
               <StatusBadge status={record.status} />
@@ -314,6 +314,11 @@ function OfficerComplaintDetail({ complaintId }) {
         </div>
       </div>
 
+      {record.data_origin === 'synthetic' && (
+        <Alert variant="warning">
+          <strong>Synthetic / Demo Record:</strong> This complaint is excluded from live operational statistics and genuine complaint candidate pools. External council referrals are disabled.
+        </Alert>
+      )}
       <div ref={analysisRef} style={{ scrollMarginTop: 84 }} />
       <Card
         title={lang==='ms'?'Laporan siasatan':'Investigation report'}

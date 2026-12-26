@@ -23,11 +23,19 @@ from fastapi import (
     Form,
     Depends,
     Response,
+    Request,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.database import get_connection
+from backend.privacy import (
+    sanitize_image_bytes,
+    generate_tracking_token,
+    hash_tracking_token,
+    mask_complaint_for_role,
+    rate_limiter,
+)
 from backend.auth_routes import router as auth_router
 from backend.auth import get_current_user, require_role
 from backend.ai_routes import router as ai_router
@@ -204,7 +212,7 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
-                            category_state, detected_category, council_confirmed, is_demo,
+                            category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous,
                             created_at,
                             updated_at,
                             resolved_at
@@ -229,7 +237,7 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
-                            category_state, detected_category, council_confirmed, is_demo,
+                            category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous,
                             created_at,
                             updated_at,
                             resolved_at
@@ -273,7 +281,13 @@ def get_complaint(
                 if current_user["role"] == "officer":
 
                     cursor.execute("""
-                        SELECT *
+                        SELECT
+                            complaint_id, user_id, title, description, category,
+                            latitude, longitude, address, region, council,
+                            image_path, status, data_origin,
+                            category_state, detected_category, council_confirmed, is_demo,
+                            reporting_mode, is_anonymous, sharing_consent_at,
+                            created_at, updated_at, resolved_at
                         FROM complaints
                         WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');
                     """, (complaint_id,))
@@ -281,7 +295,13 @@ def get_complaint(
                 else:
 
                     cursor.execute("""
-                        SELECT *
+                        SELECT
+                            complaint_id, user_id, title, description, category,
+                            latitude, longitude, address, region, council,
+                            image_path, status, data_origin,
+                            category_state, detected_category, council_confirmed, is_demo,
+                            reporting_mode, is_anonymous, sharing_consent_at,
+                            created_at, updated_at, resolved_at
                         FROM complaints
                         WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record')
                         AND user_id = %s;
@@ -298,7 +318,7 @@ def get_complaint(
                 detail="Complaint not found."
             )
 
-        return complaint
+        return mask_complaint_for_role(complaint, current_user['role'])
 
     except HTTPException:
         raise
@@ -332,7 +352,7 @@ def get_complaint_photo(
             with connection.cursor(row_factory=dict_row) as cursor:
                 if current_user["role"] == "officer":
                     cursor.execute(
-                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record');",
+                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');",
                         (complaint_id,)
                     )
                 else:
@@ -365,6 +385,7 @@ async def create_complaint(
     description: str = Form("", max_length=1000),
     category: Category | None = Form(None),
     sharing_consent: bool = Form(False),
+    reporting_mode: Literal['normal', 'identity_protected'] = Form('normal'),
 
     latitude: float | None = Form(None),
     longitude: float | None = Form(None),
@@ -380,9 +401,16 @@ async def create_complaint(
     )
 ):
 
-    if not description.strip() and image is None:
-        raise HTTPException(400, "Provide a photograph or description.")
-    title = title.strip() or description.strip().split("\n")[0][:100] or "Photo report"
+    generic_titles = {
+        "photo report", "report", "issue", "complaint", "untitled", "no title",
+    }
+    raw_title = title.strip()
+    raw_description = description.strip()
+    meaningful_title = "" if raw_title.casefold() in generic_titles else raw_title
+    if not meaningful_title and not raw_description and image is None:
+        raise HTTPException(400, "Provide a photograph, description, or meaningful title.")
+    title = meaningful_title or (raw_description.split("\n")[0][:100] if raw_description else "Photo report")
+    description = raw_description
 
     if (latitude is None) != (longitude is None):
         raise HTTPException(
@@ -461,7 +489,8 @@ async def create_complaint(
 
             saved_image = UPLOAD_DIR / filename
 
-            saved_image.write_bytes(image_content)
+            clean_bytes = sanitize_image_bytes(image_content, extension)
+            saved_image.write_bytes(clean_bytes)
 
             image_path = f"uploads/complaints/{filename}"
 
@@ -472,7 +501,7 @@ async def create_complaint(
         if category is None:
             from backend.ai_service import classify_submission
             photo = await run_in_threadpool(classify_submission, dict(
-                complaint_id=complaint_id, image_path=image_path, description=description, category=None))
+                complaint_id=complaint_id, image_path=image_path, title=title, description=description, category=None))
             detected = photo.get('category')
             state = 'review'
             if detected and not photo.get('review_required', True):
@@ -498,15 +527,17 @@ async def create_complaint(
                         council,
                         image_path,
                         status,
-                        data_origin, category_state, detected_category, sharing_consent_at
+                        data_origin, category_state, detected_category, sharing_consent_at,
+                        reporting_mode, is_anonymous
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s,
                         %s, %s, %s, %s, %s,
                         'submitted',
-                        'resident_submission', %s, %s, CASE WHEN %s THEN clock_timestamp() END
+                        'resident_submission', %s, %s, CASE WHEN %s THEN clock_timestamp() END,
+                        %s, FALSE
                     )
-                    RETURNING *;
+                    RETURNING complaint_id, user_id, title, description, category, latitude, longitude, address, region, council, image_path, status, data_origin, category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous, sharing_consent_at, created_at, updated_at, resolved_at;
                     """,
                     (
                         complaint_id,
@@ -519,7 +550,9 @@ async def create_complaint(
                         address,
                         region,
                         council,
-                        image_path, state, detected, sharing_consent
+                        image_path, state, detected,
+                        False if reporting_mode == 'identity_protected' else sharing_consent,
+                        reporting_mode,
                     )
                 )
 
@@ -634,3 +667,195 @@ def update_complaint_status(
     except psycopg.Error as error:
         logger.warning("Unable to update complaint status (SQLSTATE %s).", error.sqlstate)
         raise HTTPException(500, "Unable to update complaint status.") from error
+
+
+class AnonymousLookupRequest(BaseModel):
+    tracking_token: str = Field(min_length=16, max_length=128)
+    reference_code: UUID
+
+
+@app.post("/api/complaints/anonymous", status_code=201)
+async def create_anonymous_complaint(
+    request: Request,
+    title: str = Form("", max_length=120),
+    description: str = Form("", max_length=1000),
+    category: Category | None = Form(None),
+    latitude: float | None = Form(None),
+    longitude: float | None = Form(None),
+    address: str | None = Form(None),
+    region: Region | None = Form(None),
+    council: Council | None = Form(None),
+    image: UploadFile | None = File(None),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    if not rate_limiter.allow("anon_submit", client_ip, limit=5, window_seconds=300):
+        raise HTTPException(429, "Too many anonymous submissions. Please wait before trying again.")
+
+    generic_titles = {"photo report", "report", "issue", "complaint", "untitled", "no title"}
+    raw_title = title.strip()
+    raw_description = description.strip()
+    meaningful_title = "" if raw_title.casefold() in generic_titles else raw_title
+    if not meaningful_title and not raw_description and image is None:
+        raise HTTPException(400, "Provide a photograph, description, or meaningful title.")
+    title = meaningful_title or (raw_description.split("\n")[0][:100] if raw_description else "Photo report")
+    description = raw_description
+
+    if latitude is None or longitude is None or not (address or "").strip():
+        raise HTTPException(400, "A Penang location and address are required.")
+    if latitude is not None and not (5.0 <= latitude <= 5.7 and 100.0 <= longitude <= 100.7):
+        raise HTTPException(400, "Location is outside the supported Penang area.")
+    if latitude is not None and region is None and council is None:
+        if 5.27 <= latitude <= 5.47 and 100.21 <= longitude <= 100.335:
+            region = "island"
+        elif 5.17 <= latitude <= 5.53 and 100.39 <= longitude <= 100.49:
+            region = "mainland"
+    if region and not council:
+        council = {"island": "MBPP", "mainland": "MBSP"}[region]
+    if region is not None or council is not None:
+        if latitude is None or (region, council) not in {("island", "MBPP"), ("mainland", "MBSP")}:
+            raise HTTPException(400, "Location and region/council must agree.")
+
+    complaint_id = uuid4()
+    plain_token, token_hash = generate_tracking_token()
+    image_path = None
+    saved_image = None
+
+    try:
+        if image is not None:
+            extension = ALLOWED_IMAGE_TYPES.get(image.content_type)
+            if extension is None:
+                raise HTTPException(400, "Only JPG, PNG and WEBP images are allowed.")
+            image_content = await image.read(MAX_IMAGE_SIZE + 1)
+            if len(image_content) > MAX_IMAGE_SIZE:
+                raise HTTPException(400, "Image must not exceed 5 MB.")
+            try:
+                with Image.open(BytesIO(image_content)) as uploaded:
+                    if uploaded.format != {".jpg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[extension]:
+                        raise ValueError("Image format mismatch")
+                    uploaded.verify()
+                clean_bytes = sanitize_image_bytes(image_content, extension)
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                raise HTTPException(400, "Invalid or damaged photograph.") from None
+
+            filename = f"{complaint_id}{extension}"
+            saved_image = UPLOAD_DIR / filename
+            saved_image.write_bytes(clean_bytes)
+            image_path = f"uploads/complaints/{filename}"
+
+        detected = None
+        state = "legacy"
+        if category is None:
+            from backend.ai_service import classify_submission
+            photo = await run_in_threadpool(
+                classify_submission,
+                dict(complaint_id=complaint_id, image_path=image_path, title=title, description=description, category=None),
+            )
+            detected = photo.get("category")
+            state = "review"
+            if detected and not photo.get("review_required", True):
+                category, state = detected, "suggested"
+
+        with get_connection() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO complaints (
+                        complaint_id, user_id, title, description, category,
+                        latitude, longitude, address, region, council,
+                        image_path, status, data_origin, category_state,
+                        detected_category, sharing_consent_at,
+                        reporting_mode, is_anonymous, tracking_token_hash
+                    )
+                    VALUES (
+                        %s, NULL, %s, %s, %s,
+                        %s, %s, %s, %s, %s,
+                        %s, 'submitted', 'resident_submission', %s,
+                        %s, NULL,
+                        'anonymous', TRUE, %s
+                    )
+                    RETURNING complaint_id, title, description, category, region, council,
+                              status, reporting_mode, is_anonymous, created_at;
+                    """,
+                    (
+                        complaint_id, title.strip(), description.strip(), category,
+                        latitude, longitude, address, region, council,
+                        image_path, state, detected, token_hash,
+                    ),
+                )
+                created = cursor.fetchone()
+    except HTTPException:
+        if saved_image is not None and saved_image.exists():
+            saved_image.unlink(missing_ok=True)
+        raise
+    except psycopg.Error:
+        if saved_image is not None and saved_image.exists():
+            saved_image.unlink(missing_ok=True)
+        logger.exception("Unable to save anonymous complaint.")
+        raise HTTPException(500, "Unable to save anonymous complaint.")
+
+    return {
+        "message": "Anonymous complaint submitted. Save your tracking token now; it will not be shown again.",
+        "tracking_token": plain_token,
+        "reference_code": str(complaint_id),
+        "complaint": created,
+    }
+
+
+@app.post("/api/complaints/anonymous/lookup")
+def lookup_anonymous_complaint(body: AnonymousLookupRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if not rate_limiter.allow("anon_lookup", client_ip, limit=20, window_seconds=300):
+        raise HTTPException(429, "Too many lookup attempts. Please wait before trying again.")
+
+    token = (body.tracking_token or "").strip()
+    if len(token) < 16 or len(token) > 128:
+        raise HTTPException(400, "Enter a valid tracking token.")
+
+    token_hash = hash_tracking_token(token)
+    try:
+        with get_connection() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    SELECT complaint_id, title, category, region, council,
+                           status, reporting_mode, is_anonymous, created_at, updated_at, resolved_at
+                    FROM complaints
+                    WHERE tracking_token_hash = %s AND complaint_id = %s AND is_anonymous = TRUE;
+                    """,
+                    (token_hash, body.reference_code),
+                )
+                complaint = cursor.fetchone()
+                if complaint is None:
+                    raise HTTPException(404, "No anonymous complaint matched this tracking token.")
+                cursor.execute(
+                    """
+                    SELECT previous_status, new_status, changed_at
+                    FROM public.complaint_status_history
+                    WHERE complaint_id = %s
+                    ORDER BY changed_at, history_id;
+                    """,
+                    (complaint["complaint_id"],),
+                )
+                history = cursor.fetchall()
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        logger.exception("Unable to look up anonymous complaint.")
+        raise HTTPException(500, "Unable to look up complaint status.")
+
+    return {"complaint": complaint, "status_history": history}
+
+
+@app.post("/api/complaints/anonymous/photo")
+def anonymous_photo(body: AnonymousLookupRequest, request: Request):
+    from backend import officer_workspace
+    ip = request.client.host if request.client else "unknown"
+    if not rate_limiter.allow("anon_photo", ip, limit=20, window_seconds=300):
+        raise HTTPException(429, "Too many requests.")
+    with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute("SELECT complaint_id, image_path FROM complaints WHERE complaint_id=%s AND tracking_token_hash=%s AND is_anonymous=TRUE", (body.reference_code, hash_tracking_token(body.tracking_token.strip())))
+        row = cursor.fetchone()
+    if not row or not row['image_path']:
+        raise HTTPException(404, "Photograph not found.")
+    data, media_type = officer_workspace.read_photo(row['complaint_id'], row['image_path'])
+    return Response(content=data, media_type=media_type, headers=officer_workspace.NO_CACHE)

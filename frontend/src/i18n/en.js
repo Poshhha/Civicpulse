@@ -1,4 +1,5 @@
 const en = {
+  privacy: {"mode": "Reporting mode", "normal": "Normal", "protected": "Identity protected", "notice": "Account identity is withheld from officers and council referrals. Avoid identifying details in text or photos.", "anonymous": "Anonymous report", "track": "Track report", "reference": "Reference code", "token": "Tracking token", "save": "Save both values now. The token cannot be recovered.", "submit": "Submit", "photoError": "Photo unavailable", "photo": "View photo"},
   brand: {
     name: 'CivicPulse AI',
     tagline: 'Smarter Complaints. Stronger Communities.',

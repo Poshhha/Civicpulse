@@ -16,12 +16,14 @@ from fastapi.encoders import jsonable_encoder
 from backend.auth import require_role
 from backend.database import get_connection
 from backend.ai_routes import PATTERN_WINDOW
+from shared.analysis_version import ANALYSIS_SCHEMA_VERSION
 
 router = APIRouter(prefix='/api/officer-workspace', tags=['Officer Workspace'])
 officer = require_role('officer')
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 LIVE = "data_origin IN ('resident_submission','municipal_record')"
+OFFICER_ANALYSABLE = "data_origin IN ('resident_submission','municipal_record','synthetic')"
 NO_CACHE = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
 ACTIVE = {'submitted', 'under_review', 'in_progress'}
 
@@ -30,7 +32,7 @@ ACTIVE = {'submitted', 'under_review', 'in_progress'}
 # query timestamp so an update during model inference is also detected.
 
 CONTEXT_CHANGED = f"""(
-    s.result->>'schema_version' IS DISTINCT FROM '1.2.0' OR EXISTS (
+    s.result->>'schema_version' IS DISTINCT FROM '{ANALYSIS_SCHEMA_VERSION}' OR EXISTS (
         SELECT 1 FROM public.complaints n
         WHERE n.complaint_id <> c.complaint_id
           AND n.data_origin IN ('resident_submission','municipal_record')
@@ -66,7 +68,7 @@ def saved_snapshot(cur, complaint_id):
                           {CONTEXT_CHANGED} AS context_changed, {EXPIRED} AS expired
                    FROM public.complaint_ai_snapshots s
                    JOIN public.complaints c USING (complaint_id)
-                   WHERE s.complaint_id=%s AND c.data_origin IN ('resident_submission','municipal_record')""",
+                   WHERE s.complaint_id=%s AND c.{OFFICER_ANALYSABLE}""",
                 (complaint_id,))
     saved = cur.fetchone()
     if saved is None:
@@ -109,10 +111,10 @@ def read_photo(complaint_id, image_path, root=None):
 
 
 def current_record(cur, complaint_id, lock=False):
-    cur.execute(f'SELECT updated_at, status, image_path FROM public.complaints WHERE complaint_id = %s AND {LIVE}' + (' FOR SHARE' if lock else ''), (complaint_id,))
+    cur.execute(f'SELECT updated_at, status, image_path, data_origin FROM public.complaints WHERE complaint_id = %s AND {OFFICER_ANALYSABLE}' + (' FOR SHARE' if lock else ''), (complaint_id,))
     row = cur.fetchone()
     if not row:
-        raise HTTPException(404, 'Live complaint not found.')
+        raise HTTPException(404, 'Complaint not found.')
     return row
 
 

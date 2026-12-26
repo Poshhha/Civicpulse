@@ -193,12 +193,17 @@ def prepare(cur, row):
     require(row['status'] in ('submitted','under_review','in_progress'), 'Active complaint required.')
     require(row['category_state']=='confirmed' and row['category'] in CATEGORIES, 'Confirm the category.')
     require(row['council_confirmed'] and row['council'], 'Confirm council responsibility.')
-    require(row['sharing_consent_at'], 'Resident consent required.')
+    mode = (row.get('reporting_mode') or 'normal').lower()
+    is_protected = mode in ('identity_protected', 'anonymous') or bool(row.get('is_anonymous')) or row.get('user_id') is None
+    if is_protected:
+        owner = {'full_name': 'Identity withheld', 'email': 'Not disclosed'}
+    else:
+        require(row['sharing_consent_at'], 'Resident consent required.')
+        cur.execute('SELECT full_name,email FROM users WHERE user_id=%s AND role=%s', (row['user_id'],'resident'))
+        owner = cur.fetchone()
+        require(owner and owner['email'], 'Resident contact unavailable.')
     cur.execute("SELECT 1 FROM council_referrals WHERE complaint_id=%s", (cid,))
     require(not cur.fetchone(), 'Already referred.')
-    cur.execute('SELECT full_name,email FROM users WHERE user_id=%s AND role=%s', (row['user_id'],'resident'))
-    owner = cur.fetchone()
-    require(owner and owner['email'], 'Resident contact unavailable.')
     result = saved_snapshot(cur, cid)
     require(not result['_snapshot']['outdated'] and result.get('smart_priority', {}).get('level'),
             'Analyse again before approval.')

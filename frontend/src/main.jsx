@@ -15,6 +15,8 @@ import { ToastProvider } from './context/ToastContext';
 
 import LandingPage from './pages/public/LandingPage';
 import AuthPage from './pages/public/AuthPage';
+const AnonymousReportPage = lazy(() => import('./pages/public/AnonymousReportPage'));
+const AnonymousTrackPage = lazy(() => import('./pages/public/AnonymousTrackPage'));
 
 const ResidentLayout = lazy(() => import('./pages/resident/ResidentLayout'));
 const ResidentDashboard = lazy(() => import('./pages/resident/ResidentDashboard'));
@@ -74,6 +76,8 @@ function AppRoutes() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<AuthPage defaultMode="login" />} />
       <Route path="/register" element={<AuthPage defaultMode="register" />} />
+      <Route path="/anonymous-report" element={<AnonymousReportPage />} />
+      <Route path="/track" element={<AnonymousTrackPage />} />
 
       {/* Resident Portal */}
       <Route

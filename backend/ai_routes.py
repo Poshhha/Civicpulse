@@ -17,28 +17,35 @@ logger = logging.getLogger(__name__)
 LOCATION_FIELDS = 'complaint_id, category, latitude, longitude, region, status, data_origin, created_at, resolved_at'
 FIELDS = LOCATION_FIELDS + ', title, description, image_path'
 LIVE = "data_origin IN ('resident_submission', 'municipal_record')"
+OFFICER_ANALYSABLE = "data_origin IN ('resident_submission', 'municipal_record', 'synthetic')"
+SYNTHETIC_ONLY = "data_origin = 'synthetic'"
 
 @router.get('/complaints/{complaint_id}')
 def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(officer)):
     try:
         with get_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(f'SELECT {FIELDS}, CURRENT_TIMESTAMP AS live_at FROM public.complaints WHERE complaint_id = %s AND {LIVE}', (complaint_id,))
+                cur.execute(f'SELECT {FIELDS}, CURRENT_TIMESTAMP AS live_at FROM public.complaints WHERE complaint_id = %s AND {OFFICER_ANALYSABLE}', (complaint_id,))
                 current = cur.fetchone()
                 if current is None:
-                    raise HTTPException(404, 'Live complaint not found.')
+                    raise HTTPException(404, 'Complaint not found.')
                 live_at = current.pop('live_at')
+                is_synthetic = current.get('data_origin') == 'synthetic'
+                candidate_filter = SYNTHETIC_ONLY if is_synthetic else LIVE
                 end = min(live_at, current['created_at'] + PATTERN_WINDOW)
                 start = current['created_at'] - timedelta(days=365)
-                # Conservative Penang bounding box. The model and recurrence
-                # detector still enforce their own exact haversine distances.
-                cur.execute(f'''SELECT {LOCATION_FIELDS}, description FROM public.complaints
-                    WHERE {LIVE} AND status <> 'rejected' AND complaint_id <> %s
-                    AND created_at <= %s AND (created_at >= %s OR resolved_at >= %s)
-                    AND abs(latitude - %s) <= 0.0023 AND abs(longitude - %s) <= 0.0023
-                    ORDER BY created_at DESC''',
-                    (complaint_id, end, start, start, current['latitude'], current['longitude']))
-                candidates = cur.fetchall()
+                if current['latitude'] is None or current['longitude'] is None:
+                    candidates = []
+                else:
+                    # Conservative Penang bounding box. The model and recurrence
+                    # detector still enforce their own exact haversine distances.
+                    cur.execute(f'''SELECT {LOCATION_FIELDS}, description FROM public.complaints
+                        WHERE {candidate_filter} AND status <> 'rejected' AND complaint_id <> %s
+                        AND created_at <= %s AND (created_at >= %s OR resolved_at >= %s)
+                        AND abs(latitude - %s) <= 0.0023 AND abs(longitude - %s) <= 0.0023
+                        ORDER BY created_at DESC''',
+                        (complaint_id, end, start, start, current['latitude'], current['longitude']))
+                    candidates = cur.fetchall()
     except psycopg.Error:
         logger.exception('Intelligence database query failed')
         raise HTTPException(500, 'Unable to retrieve intelligence data.')
@@ -47,6 +54,12 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
     from backend.reports import findings
 
     def local_radar():
+        if current.get('data_origin') == 'synthetic':
+            return {
+                'status': 'not_applicable',
+                'data_origin': 'synthetic',
+                'reason': 'Synthetic/demo complaints are excluded from live operational Risk Radar hotspots.',
+            }
         if current['latitude'] is None or current['longitude'] is None or not current['category']:
             return {'status': 'insufficient_evidence'}
         if current['created_at'] < live_at - timedelta(days=30):

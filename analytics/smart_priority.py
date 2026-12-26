@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 BASE={'blocked_drain':20,'flooding':30,'pothole':25,'illegal_dumping':15,'streetlight_out':20,'bad_odour':15}
 ACTIVE={'submitted','under_review','in_progress'}
 LIVE={'resident_submission','municipal_record'}
+SYNTHETIC={'synthetic'}
 # Explicit reported signs only. Never use inferred root causes as verified danger.
 CRITICAL={ 'People reportedly trapped':r'\b(?:people|person|child|children|residents?|someone|motorists?)\s+(?:are\s+|is\s+|were\s+|remain\s+)?trapped\b', 'Exposed electrical hazard':r'\b(?:exposed live wires?|live electrical wires?|sparking wires?|electrical sparks?)\b', 'Reported injury':r'\b(?:someone|person|child|pedestrian|motorcyclist|driver|people)\s+(?:was\s+|is\s+|were\s+|are\s+|has been\s+)?(?:injured|electrocuted)\b', 'Rapidly rising water':r'\b(?:rapidly rising water|water (?:is )?rising rapidly)\b'}
 HIGH={'Road access reportedly blocked':r'\b(?:road (?:is )?(?:completely )?blocked|blocked (?:the )?(?:entire road|traffic lane|emergency access)|impassable road)\b','Dangerous roadway condition':r'\b(?:deep pothole|large pothole|pothole on (?:a |the )?highway|pothole - highway|open manhole|collapsed drain cover)\b','Water entering buildings':r'\b(?:water (?:is )?entering|flooding inside) (?:homes?|houses?|buildings?|shops?)\b','Suspected hazardous substance':r'\b(?:chemical spill|chemical fumes|toxic fumes|gas leak|sewage overflowing)\b'}
@@ -58,8 +59,10 @@ def signals(text,rules):
     return found
 
 def assess_priority(row, *, pattern=None, comeback=None, as_of=None, benchmarks=None):
-    if row.get('data_origin') not in LIVE or row.get('status') not in ACTIVE:
-        return {'status':'not_applicable','reason':'Only active live complaints are prioritised.','review_required':True}
+    origin = row.get('data_origin')
+    is_synthetic = origin in SYNTHETIC
+    if origin not in (LIVE | SYNTHETIC) or row.get('status') not in ACTIVE:
+        return {'status':'not_applicable','reason':'Only active live or synthetic demo complaints are prioritised.','review_required':True}
     cat=row.get('category')
     if cat not in BASE: return {'status':'insufficient_evidence','reason':'Unsupported or missing category.','review_required':True}
     text = ' '.join(str(row.get('description') or '').split())
@@ -94,4 +97,7 @@ def assess_priority(row, *, pattern=None, comeback=None, as_of=None, benchmarks=
     if not critical: score=min(score,84)
     factors['triage_adjustment']=round(score-sum(factors.values()),2)
     advice={'critical':'Escalate immediately for human safety assessment; contact appropriate emergency responders if danger is imminent.','high':'Prompt officer review and site assessment.','medium':'Schedule officer assessment and review backlog.','low':'Routine review; verify whether unreported safety risks are present.'}[level]
-    return {'status':'review_required','score':score,'level':level,'score_components':factors,'reported_safety_signals':critical+high,'reported_impact_signals':impact,'waiting_hours':round(age,2) if age is not None and math.isfinite(age) else None,'benchmark':{k:benchmark[k] for k in ('n','p50_hours','p90_hours')} if benchmark else None,'recommendation':advice,'review_required':True,'as_of':now.isoformat(),'limitations':notes+['Reported signs are not verified facts; English and Malay phrase rules can miss hazards or misread context.','NYC closure benchmarks are a provisional backlog proxy, not Penang SLA or urgency labels.','Scores and thresholds are project heuristics, not probabilities or official emergency classifications.','No automatic complaint status, category or dispatch change.']}
+    extra_notes = ['DEMO / SYNTHETIC priority score: isolated from live operational queues, SLAs, analytics, and council dispatch.'] if is_synthetic else []
+    if is_synthetic:
+        advice = f'[DEMO ONLY] {advice}'
+    return {'status':'review_required','score':score,'level':level,'data_origin':origin,'is_synthetic':is_synthetic,'priority_scope':'synthetic_demo' if is_synthetic else 'operational_live','score_components':factors,'reported_safety_signals':critical+high,'reported_impact_signals':impact,'waiting_hours':round(age,2) if age is not None and math.isfinite(age) else None,'benchmark':{k:benchmark[k] for k in ('n','p50_hours','p90_hours')} if benchmark else None,'recommendation':advice,'review_required':True,'as_of':now.isoformat(),'limitations':extra_notes+notes+['Reported signs are not verified facts; English and Malay phrase rules can miss hazards or misread context.','NYC closure benchmarks are a provisional backlog proxy, not Penang SLA or urgency labels.','Scores and thresholds are project heuristics, not probabilities or official emergency classifications.','No automatic complaint status, category or dispatch change.']}
