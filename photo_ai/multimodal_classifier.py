@@ -1,7 +1,13 @@
 import re
+import os
+import logging
 from functools import cached_property
 
 from .image_classifier import ImageClassifier
+from .image_classifier_v5 import V5ImageClassifier
+from .evidence_safety import filter_visual_evidence
+
+logger = logging.getLogger(__name__)
 from .text_classifier import (
     AMBIGUITY_MARGIN,
     TextClassifier,
@@ -344,8 +350,16 @@ def _resolve_text_assessment(text_classifier, description, title, *, include_emb
 
 
 class MultimodalClassifier:
-    def __init__(self, text_classifier=None):
+    def __init__(self, text_classifier=None, image_version=None):
         self.text_classifier = text_classifier or TextClassifier()
+
+        self.image_version = (
+            image_version
+            or os.getenv("PHOTO_AI_VERSION", "legacy")
+        ).strip().lower()
+
+        if self.image_version not in {"legacy", "v5"}:
+            raise ValueError("Unsupported Photo AI version.")
 
     @cached_property
     def evidence_extractor(self):
@@ -354,7 +368,17 @@ class MultimodalClassifier:
     @cached_property
     def image_classifier(self):
         clip = self.evidence_extractor
-        return ImageClassifier(model=clip.model, processor=clip.processor, device=clip.device)
+        classifier_type = (
+            V5ImageClassifier
+            if self.image_version == "v5"
+            else ImageClassifier
+        )
+
+        return classifier_type(
+            model=clip.model,
+            processor=clip.processor,
+            device=clip.device
+        )
 
     def analyse(self, image_path=None, description="", *, title="", include_embedding=True):
         raw_desc = (description or "").strip()
@@ -363,7 +387,31 @@ class MultimodalClassifier:
             raise ValueError("Provide an image, description, or meaningful title.")
 
         review_reasons = []
-        image_result = self.image_classifier.classify(image_path) if image_path else None
+        image_result = None
+
+        if image_path:
+            try:
+                image_result = self.image_classifier.classify(image_path)
+            except Exception:
+                if self.image_version != "v5":
+                    raise
+
+                logger.exception("V5 Photo AI unavailable.")
+
+                image_result = {
+                    "category": None,
+                    "matching_score": 0.0,
+                    "category_scores": {},
+                    "score_type": "uncalibrated_model_score",
+                    "model_version": "v5",
+                    "image_status": "unavailable",
+                    "scope_accepted": False,
+                    "out_of_scope": False,
+                    "review_required": True,
+                    "reason_codes": ["model_unavailable"],
+                    "message": "Photo AI unavailable. Use text or manual review.",
+                    "automatic_final_category_assignment": False,
+                }
         text_ev = _resolve_text_assessment(
             self.text_classifier, raw_desc, raw_title, include_embedding=include_embedding
         )
@@ -372,12 +420,32 @@ class MultimodalClassifier:
         # Scores from the two models have different scales. Never compare them directly.
         image_out_of_scope = bool(image_result and image_result.get("out_of_scope"))
         text_out_of_scope = bool(text_ev and text_ev["out_of_scope"])
-        valid_image = bool(image_result and not image_out_of_scope)
+        is_v5 = bool(
+            image_result
+            and image_result.get("model_version") == "v5"
+        )
+
+        if is_v5:
+            valid_image = bool(
+                image_result.get("scope_accepted") is True
+                and not image_out_of_scope
+                and image_result.get("category")
+                and image_result.get("image_status") == "review_required"
+            )
+
+            review_reasons.append(
+                image_result.get("message")
+                or "V5 image prediction requires manual review."
+            )
+        else:
+            valid_image = bool(
+                image_result and not image_out_of_scope
+            )
         valid_text = bool(text_ev and text_ev["valid"])
 
         if image_out_of_scope:
             review_reasons.append("Photograph may be unrelated to supported complaint categories.")
-        if valid_image and image_result["matching_score"] < 0.60:
+        if valid_image and not is_v5 and image_result["matching_score"] < 0.60:
             review_reasons.append("Weak image category match.")
             valid_image = False
 
@@ -401,7 +469,7 @@ class MultimodalClassifier:
                     and len(scores) >= 2
                     and scores[0] - scores[1] >= 0.30
                 )
-                if strong and text_category != "bad_odour":
+                if strong and not is_v5 and text_category != "bad_odour":
                     category, decision = image_category, "strong_image_preference"
                     scope_status = "needs_review"
                 else:
@@ -433,8 +501,50 @@ class MultimodalClassifier:
         # Only probe the image model's own category. A text guess must not
         # manufacture extra visual cues for a conflicting category.
         visual_evidence = []
-        if valid_image:
+        if valid_image and not is_v5:
             visual_evidence = self.evidence_extractor.analyze(image_path, image_category)["observations"]
+
+        experimental_visual_evidence = []
+
+        if (
+            is_v5
+            and valid_image
+            and category == image_category
+            and decision in {
+                "image_only",
+                "image_text_agreement",
+                "image_preference_invalid_text",
+            }
+            and not (
+                text_category
+                and text_category != image_category
+            )
+        ):
+            try:
+                raw_evidence = self.evidence_extractor.analyze(
+                    image_path,
+                    image_category
+                )
+
+                experimental_visual_evidence = filter_visual_evidence(
+                    image_result,
+                    raw_evidence.get("observations", [])
+                )
+
+                if experimental_visual_evidence:
+                    review_reasons.append(
+                        "Experimental visual observations "
+                        "require officer verification."
+                    )
+
+            except Exception:
+                logger.exception("Experimental visual evidence unavailable.")
+                experimental_visual_evidence = []
+
+                review_reasons.append(
+                    "Experimental visual evidence unavailable."
+                )
+
 
         # Mandatory officer review for Tamil complaints (experimental support).
         effective_text = " ".join(part for part in (_clean_title(raw_title, raw_desc), raw_desc) if part).strip()
@@ -483,10 +593,11 @@ class MultimodalClassifier:
             "image_prediction": image_result,
             "text_prediction": text_result,
             "visual_evidence": visual_evidence,
+            "experimental_visual_evidence": experimental_visual_evidence,
             "text_embedding": (
                 text_result.get("embedding") if text_result else None
             ),
-            "review_required": review_required,
+            "review_required": (is_v5 or (review_required)),
             "review_reasons": review_reasons,
             "accepted": accepted,
             "image_out_of_scope": image_out_of_scope,
