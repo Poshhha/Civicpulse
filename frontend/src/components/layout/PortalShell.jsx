@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
+import NotificationBell from './NotificationBell';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../context/ToastContext';
@@ -49,7 +51,10 @@ export default function PortalShell({
 
       <aside className={`cp-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'open' : ''}`}>
         <div className="cp-sidebar-brand">
-          <BrandLogo to={user?.role === 'officer' ? '/officer/overview' : '/resident/dashboard'} compact={collapsed} />
+          <BrandLogo
+            to={user?.role === 'officer' ? '/officer/overview' : '/resident/dashboard'}
+            compact={collapsed}
+          />
           <button
             type="button"
             className="cp-btn cp-btn-ghost cp-btn-sm"
@@ -156,6 +161,7 @@ export default function PortalShell({
 
           <div className="cp-topbar-right">
             {topActions}
+
             {onRefresh && (
               <button
                 type="button"
@@ -167,6 +173,8 @@ export default function PortalShell({
                 <span>{refreshing ? t('common.refreshing') : t('common.refresh')}</span>
               </button>
             )}
+
+            {user && <NotificationBell />}
             <LanguageSwitcher />
           </div>
         </header>

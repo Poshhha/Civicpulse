@@ -53,6 +53,7 @@ export default function ReportIssuePage() {
   }
 
   async function handleSubmit(e) {
+    console.log('SUBMIT HANDLER STARTED');
     e.preventDefault();
     setError('');
     setCreatedId('');
@@ -106,7 +107,10 @@ export default function ReportIssuePage() {
         navigate(`/resident/complaints/${id}`);
       }
     } catch (err) {
-      setError(err.message || 'Complaint submission failed.');
+      console.error('COMPLAINT SUBMISSION ERROR:', err);
+      console.error('ERROR STATUS:', err.status);
+      console.error('ERROR MESSAGE:', err.message);
+      setError(`${err.status || 'Unknown'}: ${err.message || 'Unknown error'}`);
     } finally {
       setSubmitting(false);
     }

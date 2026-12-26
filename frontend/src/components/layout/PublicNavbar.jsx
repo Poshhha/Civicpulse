@@ -1,10 +1,12 @@
+
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, ArrowRight } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
 import { useI18n } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
+import './PublicNavbar.css';
 
 export default function PublicNavbar() {
   const { t } = useI18n();
@@ -13,107 +15,135 @@ export default function PublicNavbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isLanding = location.pathname === '/';
-  const portalPath = user?.role === 'officer' ? '/officer/overview' : '/resident/dashboard';
+  const portalPath = user?.role === 'officer'
+    ? '/officer/overview'
+    : '/resident/dashboard';
+
+  const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 40,
-        background: 'rgba(8, 15, 25, 0.88)',
-        backdropFilter: 'blur(12px)',
-        borderBottom: '1px solid var(--border-default)',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1280,
-          margin: '0 auto',
-          padding: '12px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 16,
-          flexWrap: 'wrap',
-        }}
-      >
-        <BrandLogo to="/" />
+    <header className="cp-public-header">
+      <div className="cp-public-container">
+        <div className="cp-public-brand">
+          <BrandLogo to="/" />
+        </div>
 
         <nav
           aria-label={t('common.publicNavigation')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 20,
-            flexWrap: 'wrap',
-          }}
           className="cp-public-links"
         >
-          <Link to="/" style={{ color: isLanding ? 'var(--accent-cyan)' : 'var(--text-secondary)', fontWeight: 600 }}>
+          <Link
+            to="/"
+            className={isLanding ? 'active' : ''}
+          >
             {t('nav.home')}
           </Link>
-          <a href="/#how-it-works" style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-            {t('nav.howItWorks')}
-          </a>
-          <a href="/#categories" style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-            {t('nav.categories')}
-          </a>
-          <a href="/#about" style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-            {t('nav.about')}
-          </a>
+          <a href="/#how-it-works">{t('nav.howItWorks')}</a>
+          <a href="/#categories">{t('nav.categories')}</a>
+          <a href="/#about">{t('nav.about')}</a>
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="cp-public-actions">
           <LanguageSwitcher />
-          {user ? (
-            <Link to={portalPath} className="cp-btn cp-btn-primary cp-btn-sm" style={{ textDecoration: 'none' }}>
-              {user.role === 'officer' ? t('landing.ctaOfficer') : t('nav.residentDashboard')}
-            </Link>
-          ) : (
-            <>
-              <Link to="/login" className="cp-btn cp-btn-secondary cp-btn-sm" style={{ textDecoration: 'none' }}>
-                {t('nav.login')}
+
+          <div className="cp-public-desktop-actions">
+            {user ? (
+              <Link
+                to={portalPath}
+                className="cp-btn cp-btn-primary cp-btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                {user.role === 'officer'
+                  ? t('landing.ctaOfficer')
+                  : t('nav.residentDashboard')}
               </Link>
-              <Link to="/register" className="cp-btn cp-btn-primary cp-btn-sm" style={{ textDecoration: 'none' }}>
-                {t('nav.reportIssue')}
-              </Link>
-            </>
-          )}
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="cp-btn cp-btn-secondary cp-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  {t('nav.login')}
+                </Link>
+                <Link
+                  to="/register"
+                  className="cp-btn cp-btn-primary cp-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  {t('nav.reportIssue')}
+                </Link>
+              </>
+            )}
+          </div>
+
           <button
             type="button"
-            className="cp-btn cp-btn-ghost cp-btn-sm cp-mobile-menu-btn"
-            onClick={() => setMenuOpen((o) => !o)}
+            className="cp-public-menu-toggle"
+            onClick={() => setMenuOpen((open) => !open)}
             aria-label={t('common.toggleMenu')}
+            aria-expanded={menuOpen}
           >
-            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+            {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
       </div>
 
       {menuOpen && (
-        <div
-          style={{
-            padding: '12px 24px 16px',
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            background: 'var(--bg-secondary)',
-          }}
-        >
-          <Link to="/" onClick={() => setMenuOpen(false)} style={{ color: 'var(--text-primary)' }}>
-            {t('nav.home')}
-          </Link>
-          <a href="/#how-it-works" onClick={() => setMenuOpen(false)} style={{ color: 'var(--text-secondary)' }}>
-            {t('nav.howItWorks')}
-          </a>
-          <a href="/#categories" onClick={() => setMenuOpen(false)} style={{ color: 'var(--text-secondary)' }}>
-            {t('nav.categories')}
-          </a>
-          <a href="/#about" onClick={() => setMenuOpen(false)} style={{ color: 'var(--text-secondary)' }}>
-            {t('nav.about')}
-          </a>
+        <div className="cp-public-mobile-panel">
+          <nav
+            className="cp-public-mobile-links"
+            aria-label={t('common.publicNavigation')}
+          >
+            <Link to="/" onClick={closeMenu}>
+              {t('nav.home')}
+            </Link>
+            <a href="/#how-it-works" onClick={closeMenu}>
+              {t('nav.howItWorks')}
+            </a>
+            <a href="/#categories" onClick={closeMenu}>
+              {t('nav.categories')}
+            </a>
+            <a href="/#about" onClick={closeMenu}>
+              {t('nav.about')}
+            </a>
+          </nav>
+
+          <div className="cp-public-mobile-actions">
+            {user ? (
+              <Link
+                to={portalPath}
+                className="cp-btn cp-btn-primary"
+                onClick={closeMenu}
+                style={{ textDecoration: 'none' }}
+              >
+                {user.role === 'officer'
+                  ? t('landing.ctaOfficer')
+                  : t('nav.residentDashboard')}
+                <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={closeMenu}
+                  style={{ textDecoration: 'none' }}
+                >
+                  {t('nav.login')}
+                </Link>
+                <Link
+                  to="/register"
+                  className="cp-btn cp-btn-primary"
+                  onClick={closeMenu}
+                  style={{ textDecoration: 'none' }}
+                >
+                  {t('nav.reportIssue')}
+                  <ArrowRight size={16} />
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       )}
     </header>

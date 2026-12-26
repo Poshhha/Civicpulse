@@ -1,0 +1,21 @@
+
+{
+  "id": "/",
+  "name": "CivicPulse AI",
+  "short_name": "CivicPulse",
+  "description": "Smart Civic Intelligence Platform",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09131f",
+  "theme_color": "#09131f",
+  "icons": [
+    {
+      "src": "/civicpulse-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
