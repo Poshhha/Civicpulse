@@ -66,6 +66,8 @@ export default function PublicNavbar() {
         </nav>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Link to="/anonymous-report">{t('privacy.anonymous')}</Link>
+          <Link to="/track">{t('privacy.track')}</Link>
           <ThemeSwitcher />
             <LanguageSwitcher />
           {user ? (

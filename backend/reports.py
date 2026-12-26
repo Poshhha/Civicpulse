@@ -42,8 +42,14 @@ def sections(row, result):
     if row['latitude'] is not None:
         location += f" ({row['latitude']}, {row['longitude']})"
     link = maps_link(row.get('latitude'), row.get('longitude'))
+    mode = (row.get('reporting_mode') or 'normal').lower()
+    privacy_note = (
+        'Reporter identity withheld (anonymous guest report).' if mode == 'anonymous' or row.get('is_anonymous')
+        else 'Reporter identity withheld (identity-protected report).' if mode == 'identity_protected'
+        else ''
+    )
     return [
-        ('Complaint', [str(row['complaint_id']), row['title'], row['description'] or 'Photograph only', location, link]),
+        ('Complaint', [str(row['complaint_id']), row['title'], row['description'] or 'Photograph only', location, link, privacy_note]),
         ('Review', [
             f"Category: {row['category'] or 'Unknown'} ({row['category_state']})",
             f"AI suggestion: {result.get('photo_identifier', {}).get('category') or 'Review needed'}",

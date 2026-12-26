@@ -34,15 +34,18 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
                 candidate_filter = SYNTHETIC_ONLY if is_synthetic else LIVE
                 end = min(live_at, current['created_at'] + PATTERN_WINDOW)
                 start = current['created_at'] - timedelta(days=365)
-                # Conservative Penang bounding box. The model and recurrence
-                # detector still enforce their own exact haversine distances.
-                cur.execute(f'''SELECT {LOCATION_FIELDS}, description FROM public.complaints
-                    WHERE {candidate_filter} AND status <> 'rejected' AND complaint_id <> %s
-                    AND created_at <= %s AND (created_at >= %s OR resolved_at >= %s)
-                    AND abs(latitude - %s) <= 0.0023 AND abs(longitude - %s) <= 0.0023
-                    ORDER BY created_at DESC''',
-                    (complaint_id, end, start, start, current['latitude'], current['longitude']))
-                candidates = cur.fetchall()
+                if current['latitude'] is None or current['longitude'] is None:
+                    candidates = []
+                else:
+                    # Conservative Penang bounding box. The model and recurrence
+                    # detector still enforce their own exact haversine distances.
+                    cur.execute(f'''SELECT {LOCATION_FIELDS}, description FROM public.complaints
+                        WHERE {candidate_filter} AND status <> 'rejected' AND complaint_id <> %s
+                        AND created_at <= %s AND (created_at >= %s OR resolved_at >= %s)
+                        AND abs(latitude - %s) <= 0.0023 AND abs(longitude - %s) <= 0.0023
+                        ORDER BY created_at DESC''',
+                        (complaint_id, end, start, start, current['latitude'], current['longitude']))
+                    candidates = cur.fetchall()
     except psycopg.Error:
         logger.exception('Intelligence database query failed')
         raise HTTPException(500, 'Unable to retrieve intelligence data.')

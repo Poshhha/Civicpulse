@@ -18,6 +18,7 @@ export default function ReportIssuePage() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ title: '', consent: false, description: '' });
+  const [mode, setMode] = useState('normal');
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [location, setLocation] = useState(null);
@@ -81,7 +82,8 @@ export default function ReportIssuePage() {
       const fd = new FormData();
       fd.append('title', form.title.trim());
       fd.append('description', form.description.trim());
-      fd.append('sharing_consent', String(form.consent));
+      fd.append('reporting_mode', mode);
+      fd.append('sharing_consent', String(mode === 'normal' && form.consent));
       if (photo) fd.append('image', photo);
       fd.append('latitude', String(location.latitude));
       fd.append('longitude', String(location.longitude));
@@ -134,6 +136,13 @@ export default function ReportIssuePage() {
         )}
 
         <form className="cp-form" onSubmit={handleSubmit}>
+          <label className="cp-label">{t('privacy.mode')}
+            <select className="cp-input" value={mode} onChange={e=>{setMode(e.target.value);setForm(f=>({...f,consent:false}));}}>
+              <option value="normal">{t('privacy.normal')}</option>
+              <option value="identity_protected">{t('privacy.protected')}</option>
+            </select>
+          </label>
+          {mode === 'identity_protected' && <p>{t('privacy.notice')}</p>}
           <div className="cp-stack-sm">
             <div className="cp-field">
               <label className="cp-label" htmlFor="cp-title">
@@ -233,7 +242,7 @@ export default function ReportIssuePage() {
           <LocationPicker value={location} onChange={setLocation} />
 
           <label className="review-check">
-            <input type="checkbox" checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})} />
+            <input type="checkbox" disabled={mode !== 'normal'} checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})} />
             {lang==='ms' ? 'Saya benarkan nama, e-mel, aduan, lokasi, foto dan laporan siasatan dikongsi dengan majlis berkaitan. Pilihan ini diperlukan untuk rujukan sahaja.' :
               'I agree to share my name, email, report, location, photo and investigation findings with the relevant council. Required only for referral.'}
           </label>

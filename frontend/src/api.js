@@ -232,3 +232,33 @@ export async function exportComplaintsCsv(params = {}, signal) {
   }
   return response.blob();
 }
+
+
+// PHASE 3: ANONYMOUS GUEST REPORTING & STATUS TRACKING
+export async function submitAnonymousComplaint(formData) {
+  return apiRequest(
+    '/api/complaints/anonymous',
+    {
+      method: 'POST',
+      body: formData,
+    },
+    false
+  );
+}
+
+export async function lookupAnonymousComplaint(trackingToken, referenceCode) {
+  return apiRequest(
+    '/api/complaints/anonymous/lookup',
+    {
+      method: 'POST',
+      body: { tracking_token: trackingToken, reference_code: referenceCode },
+    },
+    false
+  );
+}
+
+export async function fetchAnonymousPhoto(trackingToken, referenceCode) {
+  const response = await fetch(`${API_BASE_URL}/api/complaints/anonymous/photo`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tracking_token:trackingToken, reference_code:referenceCode}), cache:'no-store'});
+  if (!response.ok) throw new Error('Photo unavailable');
+  return response.blob();
+}
