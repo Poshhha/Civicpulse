@@ -163,6 +163,38 @@ export async function fetchAuthorizedComplaintPhoto(complaintId, signal) {
   return response.blob();
 }
 
+// RESIDENT SATISFACTION FEEDBACK
+export async function fetchResidentFeedback(complaintId, signal) {
+  return apiRequest(
+    `/api/resident/feedback/${encodeURIComponent(complaintId)}`,
+    { signal, cache: 'no-store' }
+  );
+}
+
+export async function submitResidentFeedback(
+  complaintId,
+  { rating, feedbackText = '' }
+) {
+  return apiRequest(
+    `/api/resident/feedback/${encodeURIComponent(complaintId)}`,
+    {
+      method: 'POST',
+      body: {
+        rating,
+        feedback_text: feedbackText.trim() || null,
+      },
+    }
+  );
+}
+
+// OFFICER: READ RESIDENT FEEDBACK
+export async function fetchOfficerFeedback(complaintId, signal) {
+  return apiRequest(
+    `/api/officer/feedback/${encodeURIComponent(complaintId)}`,
+    { signal, cache: 'no-store' }
+  );
+}
+
 // COMPLAINT COMMUNICATION
 export async function fetchComplaintMessages(complaintId, signal) {
   return apiRequest(

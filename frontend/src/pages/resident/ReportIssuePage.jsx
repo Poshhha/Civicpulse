@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { Upload, Trash2, CheckCircle2 } from 'lucide-react';
+import { Upload, Trash2, CheckCircle2, Camera, Images } from 'lucide-react';
 import LocationPicker from '../../components/maps/LocationPicker';
 import { Card, Alert } from '../../components/ui/Card';
 import { submitComplaint } from '../../api';
@@ -17,6 +18,9 @@ export default function ReportIssuePage() {
   const { notify } = useToast();
   const navigate = useNavigate();
 
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+
   const [form, setForm] = useState({ title: '', category: '', description: '' });
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -30,30 +34,46 @@ export default function ReportIssuePage() {
       setPhotoPreview('');
       return undefined;
     }
+
     const url = URL.createObjectURL(photo);
     setPhotoPreview(url);
+
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
   function handlePhotoChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+
     if (!ALLOWED_TYPES.includes(file.type)) {
       setError(t('resident.validationPhotoType'));
       e.target.value = '';
       return;
     }
+
     if (file.size > MAX_SIZE) {
       setError(t('resident.validationPhotoSize'));
       e.target.value = '';
       return;
     }
+
     setError('');
     setPhoto(file);
   }
 
+  function clearPhoto() {
+    setPhoto(null);
+
+    if (cameraInputRef.current) {
+      cameraInputRef.current.value = '';
+    }
+
+    if (galleryInputRef.current) {
+      galleryInputRef.current.value = '';
+    }
+  }
+
   async function handleSubmit(e) {
-    console.log('SUBMIT HANDLER STARTED');
     e.preventDefault();
     setError('');
     setCreatedId('');
@@ -62,10 +82,12 @@ export default function ReportIssuePage() {
       setError(t('resident.validationRequired'));
       return;
     }
+
     if (!photo) {
       setError(t('resident.validationPhoto'));
       return;
     }
+
     if (
       !location ||
       location.latitude == null ||
@@ -79,6 +101,7 @@ export default function ReportIssuePage() {
     }
 
     setSubmitting(true);
+
     try {
       const fd = new FormData();
       fd.append('title', form.title.trim());
@@ -93,16 +116,16 @@ export default function ReportIssuePage() {
 
       const res = await submitComplaint(fd);
       const id = res?.complaint?.complaint_id || '';
+
       setCreatedId(id);
       notify(`${t('resident.submitSuccess')} ${id}`, 'success');
 
       setForm({ title: '', category: '', description: '' });
-      setPhoto(null);
+      clearPhoto();
       setLocation(null);
-      const input = document.getElementById('cp-photo-input');
-      if (input) input.value = '';
 
       await refresh();
+
       if (id) {
         navigate(`/resident/complaints/${id}`);
       }
@@ -110,6 +133,7 @@ export default function ReportIssuePage() {
       console.error('COMPLAINT SUBMISSION ERROR:', err);
       console.error('ERROR STATUS:', err.status);
       console.error('ERROR MESSAGE:', err.message);
+
       setError(`${err.status || 'Unknown'}: ${err.message || 'Unknown error'}`);
     } finally {
       setSubmitting(false);
@@ -130,7 +154,8 @@ export default function ReportIssuePage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <CheckCircle2 size={16} />
               <span>
-                {t('resident.submitSuccess')} <span className="cp-mono">{createdId}</span>
+                {t('resident.submitSuccess')}{' '}
+                <span className="cp-mono">{createdId}</span>
               </span>
             </div>
           </Alert>
@@ -192,61 +217,143 @@ export default function ReportIssuePage() {
             <span className="cp-help">{form.description.length}/1000</span>
           </div>
 
-          {/* Photo Upload */}
+          {/* Camera and Gallery Photo Upload */}
           <div className="cp-field">
-            <label className="cp-label" htmlFor="cp-photo-input">
+            <label className="cp-label">
               {t('resident.photoLabel')} *
             </label>
+
             <div
               style={{
                 padding: 18,
                 border: '1px dashed var(--border-strong)',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-secondary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-                flexWrap: 'wrap',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginBottom: 14,
+                }}
+              >
                 <Upload size={18} style={{ color: 'var(--accent-cyan)' }} />
-                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('resident.photoChoose')}</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Take a new photograph or choose an existing image.
+                </span>
               </div>
+
+              {/* Hidden camera input */}
               <input
+                ref={cameraInputRef}
+                id="cp-camera-input"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoChange}
+                style={{ display: 'none' }}
+              />
+
+              {/* Hidden gallery input */}
+              <input
+                ref={galleryInputRef}
                 id="cp-photo-input"
                 type="file"
-                accept=".jpg,.jpeg,.png,.webp"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handlePhotoChange}
-                style={{ fontSize: 13 }}
+                style={{ display: 'none' }}
               />
+
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  onClick={() => cameraInputRef.current?.click()}
+                  style={{ flex: '1 1 150px', justifyContent: 'center' }}
+                >
+                  <Camera size={17} />
+                  <span>Take Photo</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => galleryInputRef.current?.click()}
+                  style={{ flex: '1 1 150px', justifyContent: 'center' }}
+                >
+                  <Images size={17} />
+                  <span>Choose from Gallery</span>
+                </button>
+              </div>
+
+              <p
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  marginTop: 12,
+                  marginBottom: 0,
+                }}
+              >
+                Supported formats: JPG, PNG and WEBP. Maximum size: 5 MB.
+              </p>
             </div>
 
             {photoPreview && (
               <div
                 className="cp-card-elevated"
-                style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 8 }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16,
+                  flexWrap: 'wrap',
+                  marginTop: 8,
+                }}
               >
                 <img
                   src={photoPreview}
                   alt={t('resident.photoPreview')}
-                  style={{ width: 120, height: 90, objectFit: 'cover', borderRadius: 8 }}
+                  style={{
+                    width: 120,
+                    height: 90,
+                    objectFit: 'cover',
+                    borderRadius: 8,
+                  }}
                 />
+
                 <div style={{ flex: 1, minWidth: 160 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: 'anywhere' }}>{photo?.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  <div
+                    style={{
+                      fontWeight: 600,
+                      fontSize: 13.5,
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {photo?.name}
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                      marginTop: 2,
+                    }}
+                  >
                     {((photo?.size || 0) / (1024 * 1024)).toFixed(2)} MB
                   </div>
                 </div>
+
                 <button
                   type="button"
                   className="cp-btn cp-btn-danger cp-btn-sm"
-                  onClick={() => {
-                    setPhoto(null);
-                    const input = document.getElementById('cp-photo-input');
-                    if (input) input.value = '';
-                  }}
+                  onClick={clearPhoto}
                 >
                   <Trash2 size={14} />
                   <span>{t('resident.removePhoto')}</span>
@@ -257,8 +364,18 @@ export default function ReportIssuePage() {
 
           <LocationPicker value={location} onChange={setLocation} />
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-            <button type="submit" className="cp-btn cp-btn-primary cp-btn-lg" disabled={submitting}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 12,
+            }}
+          >
+            <button
+              type="submit"
+              className="cp-btn cp-btn-primary cp-btn-lg"
+              disabled={submitting}
+            >
               {submitting ? t('resident.submittingBtn') : t('resident.submitBtn')}
             </button>
           </div>

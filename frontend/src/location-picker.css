@@ -1,2 +1,37 @@
-.cp-location-map {height: 340px; width:100%; border:1px solid #cbd5e1; border-radius:10px; margin:12px 0; z-index:0;}
-.cp-location p {margin:8px 0;}
+
+.cp-location-map {
+  height: 340px;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  margin: 12px 0;
+  z-index: 0;
+  overflow: hidden;
+  touch-action: pan-x pan-y;
+}
+
+.cp-location p {
+  margin: 8px 0;
+}
+
+/* Tablet and mobile */
+@media (max-width: 768px) {
+  .cp-location-map {
+    height: 300px;
+    margin: 10px 0;
+    border-radius: 8px;
+  }
+}
+
+/* Small phones */
+@media (max-width: 480px) {
+  .cp-location-map {
+    height: 260px;
+    margin: 8px 0;
+  }
+
+  .cp-location {
+    width: 100%;
+    min-width: 0;
+  }
+}

@@ -34,6 +34,7 @@ import ComplaintMiniMap from '../../components/maps/ComplaintMiniMap';
 import ComplaintStatusTimeline from '../../components/complaints/ComplaintStatusTimeline';
 import InvestigationNotes from '../../components/complaints/InvestigationNotes';
 import ComplaintCommunication from '../../components/complaints/ComplaintCommunication';
+import OfficerResidentFeedback from '../../components/complaints/OfficerResidentFeedback';
 
 import PhotoIdentifierPanel from '../../components/ai/PhotoIdentifierPanel';
 import PatternFinderPanel from '../../components/ai/PatternFinderPanel';
@@ -556,6 +557,11 @@ function OfficerComplaintDetail({ complaintId }) {
         complaintId={record.complaint_id}
         role="officer"
         onMessageSent={refreshComplaintRecord}
+      />
+
+      {/* Resident Satisfaction Feedback */}
+      <OfficerResidentFeedback
+        complaintId={record.complaint_id}
       />
 
       {/* Existing Officer Notes and Status Timeline */}

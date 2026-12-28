@@ -32,6 +32,12 @@ from backend.notifications import (
     notify_complaint_owner,
     notify_active_officers,
 )
+from backend.resident_feedback import (
+    router as resident_feedback_router,
+    officer_router as officer_feedback_router,
+
+)
+
 
 # --------------------------------------------------
 # LOGGING CONFIGURATION
@@ -56,13 +62,17 @@ app.include_router(complaint_activity_router)
 app.include_router(complaint_messages_router)
 app.include_router(workspace_router)
 app.include_router(notifications_router)
+app.include_router(resident_feedback_router)
+app.include_router(officer_feedback_router)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://10.80.149.241:5173",
     ],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )

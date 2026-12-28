@@ -9,6 +9,7 @@ import PhotoViewer from '../../components/ui/PhotoViewer';
 import ComplaintMiniMap from '../../components/maps/ComplaintMiniMap';
 import ComplaintStatusTimeline from '../../components/complaints/ComplaintStatusTimeline';
 import ComplaintCommunication from '../../components/complaints/ComplaintCommunication';
+import ResidentFeedback from '../../components/complaints/ResidentFeedback';
 import { useI18n } from '../../i18n';
 import { formatDateTime } from '../../utils/formatters';
 
@@ -265,7 +266,12 @@ export default function ResidentComplaintDetailPage() {
         </Card>
       </div>
 
-      {/* Resident and officer communication */}
+      {complaint.status === 'resolved' && (
+        <ResidentFeedback
+          complaintId={complaint.complaint_id}
+        />
+      )}
+
       <ComplaintCommunication
         complaintId={complaint.complaint_id}
         role="resident"
