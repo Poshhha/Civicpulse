@@ -44,6 +44,7 @@ def phase6_database():
             );
         ''')
         conn.execute((MIGRATION.parent / "investigation.sql").read_text(encoding="utf8"))
+        conn.execute((MIGRATION.parent / "phase3_privacy_reporting.sql").read_text(encoding="utf8"))
     return connect
 
 
@@ -242,9 +243,18 @@ def test_live_officer_workflow(cases, monkeypatch, tmp_path):
     Image.new('RGB', (80, 80), 'grey').save(image, format='PNG')
     initial = submit({'image': ('test.png', image.getvalue(), 'image/png')})
     path = '/api/complaints/' + initial
-    assert client.get(path + '/photo', headers=resident).content == image.getvalue()
+    def assert_photo(response):
+        assert response.status_code == 200
+        with Image.open(BytesIO(response.content)) as actual:
+            with Image.open(BytesIO(image.getvalue())) as expected:
+                assert actual.size == expected.size
+                assert actual.mode == expected.mode
+                assert actual.tobytes() == expected.tobytes()
+                assert not actual.getexif()
+
+    assert_photo(client.get(path + '/photo', headers=resident))
     assert client.get(path + '/photo', headers=headers['other']).status_code == 404
-    assert client.get(base + '/complaints/' + initial + '/photo', headers=officer).content == image.getvalue()
+    assert_photo(client.get(base + '/complaints/' + initial + '/photo', headers=officer))
     assert client.post(base + '/complaints/' + initial + '/analysis', headers=resident).status_code == 403
     assert client.patch(path + '/status', headers=officer, json={'status':'resolved'}).status_code == 200
     # Advance the fixture clock beyond the one-day reopening safeguard.
@@ -266,8 +276,16 @@ def test_live_officer_workflow(cases, monkeypatch, tmp_path):
             (complaint_id,user_id,title,description,category,latitude,longitude,status,data_origin)
             SELECT %s,user_id,title,description,category,latitude,longitude,status,'synthetic'
             FROM complaints WHERE complaint_id=%s""", (synthetic_id, second))
-    assert client.get(f'/api/complaints/{synthetic_id}', headers=officer).status_code == 404
-    assert client.get(f'/api/complaints/{synthetic_id}/notes', headers=officer).status_code == 404
+    # Officers may inspect synthetic complaints for demonstration.
+    demo_path = f'/api/complaints/{synthetic_id}'
+    demo = client.get(demo_path, headers=officer)
+    assert demo.status_code == 200
+    assert demo.json()['data_origin'] == 'synthetic'
+    assert client.get(demo_path + '/notes', headers=officer).status_code == 200
+
+    # Residents must not access synthetic complaints.
+    assert client.get(demo_path, headers=resident).status_code == 404
+    assert client.get(demo_path + '/notes', headers=resident).status_code in (403, 404)
     assert str(synthetic_id) not in client.get('/api/complaints', headers=resident).text
     assert not analysis(second, 'GET')['_snapshot']['outdated']
     third = submit(longitude=100.33430)
@@ -301,6 +319,8 @@ def test_live_officer_workflow(cases, monkeypatch, tmp_path):
 
 
 def test_review_delivery(cases, monkeypatch, tmp_path):
+    from shared.analysis_version import ANALYSIS_SCHEMA_VERSION
+    import json
     from backend import referrals
     client, path, headers, users, connect = cases
     monkeypatch.setattr(referrals, 'get_connection', connect)
@@ -319,9 +339,15 @@ def test_review_delivery(cases, monkeypatch, tmp_path):
         db.execute((MIGRATION.parent/'complaint_ai_snapshots.sql').read_text())
         db.execute('UPDATE complaints SET sharing_consent_at=now() WHERE complaint_id=%s',(cid,))
         db.execute('''INSERT INTO complaint_ai_snapshots(complaint_id,record_updated_at,result)
-            SELECT complaint_id,updated_at,'{"schema_version":"1.2.0","smart_priority":{"level":"high"}}'::jsonb
-            FROM complaints WHERE complaint_id=%s''',(cid,))
-    preview = client.get(base+'/preview',headers=officer).json()
+            SELECT complaint_id,updated_at,%s::jsonb
+            FROM complaints WHERE complaint_id=%s''',(
+                json.dumps({
+                    "schema_version": ANALYSIS_SCHEMA_VERSION,
+                    "smart_priority": {"level": "high"}
+                }), cid))
+    preview_response = client.get(base+'/preview',headers=officer)
+    assert preview_response.status_code == 200, preview_response.text
+    preview = preview_response.json()
     assert preview['recipient']=='mbsp@capture.invalid'
     assert users['owner']['email'] in preview['body']
     payload = dict(status='in_progress',report_reviewed=True,approval=preview['approval'])
