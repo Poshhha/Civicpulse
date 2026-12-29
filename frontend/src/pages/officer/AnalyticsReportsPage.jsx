@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import React, { useEffect, useState } from 'react';
 import { Download, BarChart3, Clock, FileCheck2, Info } from 'lucide-react';
 import {
@@ -21,6 +22,7 @@ import { useToast } from '../../context/ToastContext';
 import { CATEGORY_KEYS, STATUS_KEYS, formatNumber } from '../../utils/formatters';
 
 export default function AnalyticsReportsPage() {
+  const { user } = useAuth();
   const { t, formatCategory, formatStatus, formatPriority, formatAiStatus } = useI18n();
   const { notify } = useToast();
 
@@ -144,8 +146,7 @@ export default function AnalyticsReportsPage() {
             <label className="cp-label" htmlFor="an-cn">{t('officer.filterCouncil')}</label>
             <select id="an-cn" className="cp-select" value={council} onChange={(e) => setCouncil(e.target.value)}>
               <option value="all">{t('common.all')}</option>
-              <option value="MBPP">MBPP</option>
-              <option value="MBSP">MBSP</option>
+              <option value={user.government_scope}>{user.government_scope}</option>
             </select>
           </div>
           <div className="cp-field">

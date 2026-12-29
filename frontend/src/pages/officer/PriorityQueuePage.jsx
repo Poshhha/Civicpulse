@@ -14,7 +14,8 @@ import {
 } from '../../utils/formatters';
 
 export default function PriorityQueuePage() {
-  const { records, snapshotMap, loading, error } = useOutletContext();
+  const { records: allRecords, snapshotMap, loading, error } = useOutletContext();
+  const records = useMemo(() => allRecords.filter(r=>r.data_origin !== 'synthetic'), [allRecords]);
   const { t, lang, formatRegion } = useI18n();
 
   const [levelFilter, setLevelFilter] = useState('all');

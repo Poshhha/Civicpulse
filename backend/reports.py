@@ -54,6 +54,7 @@ def sections(row, result):
             f"Category: {row['category'] or 'Unknown'} ({row['category_state']})",
             f"AI suggestion: {result.get('photo_identifier', {}).get('category') or 'Review needed'}",
             f"Council: {row['council'] or 'Unassigned'} ({'confirmed' if row['council_confirmed'] else 'verify jurisdiction'})",
+            f"Prototype department: {row.get('department_code') or 'Not assigned'}",
             f"Saved priority: {f['priority'] or 'Review needed'}",
             f"Analysis saved: {result['_snapshot']['saved_at']}",
             'Outdated analysis. Reanalyse before acting.' if result['_snapshot']['outdated'] else '',

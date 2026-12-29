@@ -38,6 +38,8 @@ from backend.privacy import (
 )
 from backend.auth_routes import router as auth_router
 from backend.auth import get_current_user, require_role
+from backend.governance import officer_scope
+from backend.routing import resolve_region
 from backend.ai_routes import router as ai_router
 from backend.complaint_activity import router as complaint_activity_router
 
@@ -82,6 +84,8 @@ app = FastAPI(
     version="1.0.0"
 )
 
+from backend.admin_routes import router as admin_router
+app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(referrals.router)
 app.include_router(ai_router)
@@ -212,14 +216,14 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
-                            category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous,
+                            category_state, detected_category, council_confirmed, department_code, is_demo, reporting_mode, is_anonymous,
                             created_at,
                             updated_at,
                             resolved_at
                         FROM complaints
-                        WHERE data_origin IN ('resident_submission','municipal_record','synthetic')
+                        WHERE data_origin IN ('resident_submission','municipal_record','synthetic') AND council = %s
                         ORDER BY created_at DESC;
-                    """)
+                    """, (officer_scope(current_user),))
 
                 else:
 
@@ -237,7 +241,7 @@ def get_complaints(
                             image_path,
                             status,
                             data_origin,
-                            category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous,
+                            category_state, detected_category, council_confirmed, department_code, is_demo, reporting_mode, is_anonymous,
                             created_at,
                             updated_at,
                             resolved_at
@@ -285,12 +289,12 @@ def get_complaint(
                             complaint_id, user_id, title, description, category,
                             latitude, longitude, address, region, council,
                             image_path, status, data_origin,
-                            category_state, detected_category, council_confirmed, is_demo,
+                            category_state, detected_category, council_confirmed, department_code, is_demo,
                             reporting_mode, is_anonymous, sharing_consent_at,
                             created_at, updated_at, resolved_at
                         FROM complaints
-                        WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');
-                    """, (complaint_id,))
+                        WHERE complaint_id = %s AND council = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');
+                    """, (complaint_id, officer_scope(current_user)))
 
                 else:
 
@@ -299,7 +303,7 @@ def get_complaint(
                             complaint_id, user_id, title, description, category,
                             latitude, longitude, address, region, council,
                             image_path, status, data_origin,
-                            category_state, detected_category, council_confirmed, is_demo,
+                            category_state, detected_category, council_confirmed, department_code, is_demo,
                             reporting_mode, is_anonymous, sharing_consent_at,
                             created_at, updated_at, resolved_at
                         FROM complaints
@@ -352,8 +356,8 @@ def get_complaint_photo(
             with connection.cursor(row_factory=dict_row) as cursor:
                 if current_user["role"] == "officer":
                     cursor.execute(
-                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');",
-                        (complaint_id,)
+                        "SELECT image_path FROM complaints WHERE complaint_id = %s AND council = %s AND data_origin IN ('resident_submission','municipal_record','synthetic');",
+                        (complaint_id, officer_scope(current_user))
                     )
                 else:
                     cursor.execute(
@@ -432,17 +436,12 @@ async def create_complaint(
 
     if latitude is not None and not (5.0 <= latitude <= 5.7 and 100.0 <= longitude <= 100.7):
         raise HTTPException(400, 'Location is outside the supported Penang area.')
-    if latitude is not None and region is None and council is None:
-        # Broad local cues only. Avoid assigning the strait or perimeter.
-        if 5.27 <= latitude <= 5.47 and 100.21 <= longitude <= 100.335:
-            region = 'island'
-        elif 5.17 <= latitude <= 5.53 and 100.39 <= longitude <= 100.49:
-            region = 'mainland'
-    if region and not council:
-        council = {'island':'MBPP', 'mainland':'MBSP'}[region]
     if region is not None or council is not None:
-        if latitude is None or (region, council) not in {('island', 'MBPP'), ('mainland', 'MBSP')}:
+        if region and not council:
+            council = {'island':'MBPP','mainland':'MBSP'}[region]
+        if latitude is None or (region, council) not in {('island','MBPP'),('mainland','MBSP')}:
             raise HTTPException(400, 'Location and region/council must agree.')
+    region, council = resolve_region(latitude, longitude, region)
 
     complaint_id = uuid4()
 
@@ -537,7 +536,7 @@ async def create_complaint(
                         'resident_submission', %s, %s, CASE WHEN %s THEN clock_timestamp() END,
                         %s, FALSE
                     )
-                    RETURNING complaint_id, user_id, title, description, category, latitude, longitude, address, region, council, image_path, status, data_origin, category_state, detected_category, council_confirmed, is_demo, reporting_mode, is_anonymous, sharing_consent_at, created_at, updated_at, resolved_at;
+                    RETURNING complaint_id, user_id, title, description, category, latitude, longitude, address, region, council, image_path, status, data_origin, category_state, detected_category, council_confirmed, department_code, is_demo, reporting_mode, is_anonymous, sharing_consent_at, created_at, updated_at, resolved_at;
                     """,
                     (
                         complaint_id,
@@ -606,8 +605,8 @@ def update_complaint_status(
         with get_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
-                    "SELECT * FROM public.complaints WHERE complaint_id = %s AND data_origin IN ('resident_submission','municipal_record') FOR UPDATE;",
-                    (complaint_id,),
+                    "SELECT * FROM public.complaints WHERE complaint_id = %s AND council = %s AND data_origin IN ('resident_submission','municipal_record') FOR UPDATE;",
+                    (complaint_id, officer_scope(current_user)),
                 )
                 current = cursor.fetchone()
                 if current is None:
@@ -653,7 +652,7 @@ def update_complaint_status(
 
         return {
             "message": "Complaint status updated successfully." if changed else "Complaint status is unchanged.",
-            "complaint": updated_complaint,
+            "complaint": mask_complaint_for_role(updated_complaint, current_user["role"]),
             "changed": changed,
         }
 
@@ -704,16 +703,12 @@ async def create_anonymous_complaint(
         raise HTTPException(400, "A Penang location and address are required.")
     if latitude is not None and not (5.0 <= latitude <= 5.7 and 100.0 <= longitude <= 100.7):
         raise HTTPException(400, "Location is outside the supported Penang area.")
-    if latitude is not None and region is None and council is None:
-        if 5.27 <= latitude <= 5.47 and 100.21 <= longitude <= 100.335:
-            region = "island"
-        elif 5.17 <= latitude <= 5.53 and 100.39 <= longitude <= 100.49:
-            region = "mainland"
-    if region and not council:
-        council = {"island": "MBPP", "mainland": "MBSP"}[region]
     if region is not None or council is not None:
-        if latitude is None or (region, council) not in {("island", "MBPP"), ("mainland", "MBSP")}:
-            raise HTTPException(400, "Location and region/council must agree.")
+        if region and not council:
+            council = {'island':'MBPP','mainland':'MBSP'}[region]
+        if latitude is None or (region, council) not in {('island','MBPP'),('mainland','MBSP')}:
+            raise HTTPException(400, 'Location and region/council must agree.')
+    region, council = resolve_region(latitude, longitude, region)
 
     complaint_id = uuid4()
     plain_token, token_hash = generate_tracking_token()

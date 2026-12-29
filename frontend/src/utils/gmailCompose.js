@@ -168,15 +168,18 @@ function wrapAccountChooser(targetUrl, account = DEDICATED_GMAIL_ACCOUNT) {
 }
 
 function buildComposeUrl(account, to, subject, body) {
-  const parts = [`authuser=${encodeURIComponent(account)}`, 'view=cm'];
-  if (to) parts.push(`to=${encodeURIComponent(to)}`);
-  if (subject) parts.push(`su=${encodeURIComponent(subject)}`);
-  if (body) parts.push(`body=${encodeURIComponent(body)}`);
-  const target = `https://mail.google.com/mail/?${parts.join('&')}`;
-  return wrapAccountChooser(target, account);
+  const params = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: to || '',
+    su: subject || '',
+    body: body || ''
+  });
+
+  return `https://mail.google.com/mail/u/${encodeURIComponent(account)}/?${params.toString()}`;
 }
 
-function fitComposeUrl(account, to, subject, body) {
+export function fitComposeUrl(account, to, subject, body) {
   let url = buildComposeUrl(account, to, subject, body);
   if (url.length <= MAX_COMPOSE_URL_LEN) {
     return { composeUrl: url, bodyTruncatedForUrl: false };

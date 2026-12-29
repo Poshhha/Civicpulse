@@ -1,3 +1,4 @@
+import { roleHome } from '../../utils/roleHome';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -81,7 +82,7 @@ export default function LandingPage() {
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
               <Link
-                to={user ? (user.role === 'officer' ? '/officer/overview' : '/resident/report') : '/register'}
+                to={user ? (user.role === 'resident' ? '/resident/report' : roleHome(user)) : '/register'}
                 className="cp-btn cp-btn-primary cp-btn-lg"
                 style={{ textDecoration: 'none' }}
               >

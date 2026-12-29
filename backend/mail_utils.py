@@ -48,7 +48,7 @@ def referral_body(row, facts, owner, *, photo=False):
         actions = [actions]
     lines += ["", "Recommended next steps:"] + ["- " + str(x) for x in actions[:2]]
     lines += [
-        "", "Resident contact (shared with consent):",
+        "", ("Resident identity withheld:" if owner["email"] == "Not disclosed" else "Resident contact (shared with consent):"),
         str(owner["full_name"]), str(owner["email"]),
         "", "Attachments: Investigation report (PDF)" + (" and submitted photograph." if photo else "."),
         "Please provide a reference for follow-up. All AI findings require field verification.",

@@ -6,6 +6,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Depends, HTTPException, Query
 from backend.auth import require_role
+from backend.governance import officer_scope
 from backend.database import get_connection
 from complaint_intelligence.pattern_finder.features import load_config
 
@@ -25,7 +26,7 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
     try:
         with get_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(f'SELECT {FIELDS}, CURRENT_TIMESTAMP AS live_at FROM public.complaints WHERE complaint_id = %s AND {OFFICER_ANALYSABLE}', (complaint_id,))
+                cur.execute(f'SELECT {FIELDS}, CURRENT_TIMESTAMP AS live_at FROM public.complaints WHERE complaint_id = %s AND council = %s AND {OFFICER_ANALYSABLE}', (complaint_id, officer_scope(current_user)))
                 current = cur.fetchone()
                 if current is None:
                     raise HTTPException(404, 'Complaint not found.')
@@ -40,11 +41,11 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
                     # Conservative Penang bounding box. The model and recurrence
                     # detector still enforce their own exact haversine distances.
                     cur.execute(f'''SELECT {LOCATION_FIELDS}, description FROM public.complaints
-                        WHERE {candidate_filter} AND status <> 'rejected' AND complaint_id <> %s
+                        WHERE {candidate_filter} AND council = %s AND status <> 'rejected' AND complaint_id <> %s
                         AND created_at <= %s AND (created_at >= %s OR resolved_at >= %s)
                         AND abs(latitude - %s) <= 0.0023 AND abs(longitude - %s) <= 0.0023
                         ORDER BY created_at DESC''',
-                        (complaint_id, end, start, start, current['latitude'], current['longitude']))
+                        (officer_scope(current_user), complaint_id, end, start, start, current['latitude'], current['longitude']))
                     candidates = cur.fetchall()
     except psycopg.Error:
         logger.exception('Intelligence database query failed')
@@ -70,6 +71,7 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
                 'as_of': scan['as_of'], 'window_days': 30}
 
     result = analyse(current, candidates, live_at=live_at)
+    result['jurisdiction_scope'] = officer_scope(current_user)
     result['risk_radar'] = attempt('Civic Risk Radar', local_radar)
     result['summary'] = findings(result)
     return result
@@ -80,8 +82,8 @@ def hotspots(window_days: int = Query(30, ge=1, le=365), current_user: dict = De
     try:
         with get_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(f'''SELECT {LOCATION_FIELDS} FROM public.complaints WHERE {LIVE}
-                    AND created_at >= %s AND created_at <= %s''', (now-timedelta(days=window_days), now))
+                cur.execute(f'''SELECT {LOCATION_FIELDS} FROM public.complaints WHERE {LIVE} AND council = %s
+                    AND created_at >= %s AND created_at <= %s''', (officer_scope(current_user), now-timedelta(days=window_days), now))
                 rows = cur.fetchall()
     except psycopg.Error:
         logger.exception('Radar database query failed')

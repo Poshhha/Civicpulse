@@ -29,7 +29,7 @@ export default function OfficerSettingsPage() {
           </div>
           <div className="cp-card-elevated cp-flex-between">
             <span style={{ color: 'var(--text-secondary)' }}>{t('resident.accountRole')}</span>
-            <span className="cp-badge cp-badge-cyan">{t('officer.portalLabel')}</span>
+            <span className="cp-badge cp-badge-cyan">{user?.government_scope} · {t('officer.portalLabel')}</span>
           </div>
           <div className="cp-card-elevated cp-flex-between">
             <span style={{ color: 'var(--text-secondary)' }}>{t('common.languageLabel')}</span>

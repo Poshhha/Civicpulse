@@ -14,6 +14,7 @@ from psycopg.types.json import Jsonb
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
 from backend.auth import require_role
+from backend.governance import officer_scope
 from backend.database import get_connection
 from backend.ai_routes import PATTERN_WINDOW
 from shared.analysis_version import ANALYSIS_SCHEMA_VERSION
@@ -32,10 +33,13 @@ ACTIVE = {'submitted', 'under_review', 'in_progress'}
 # query timestamp so an update during model inference is also detected.
 
 CONTEXT_CHANGED = f"""(
+    s.result->>'jurisdiction_scope' IS DISTINCT FROM c.council OR
     s.result->>'schema_version' IS DISTINCT FROM '{ANALYSIS_SCHEMA_VERSION}' OR EXISTS (
         SELECT 1 FROM public.complaints n
         WHERE n.complaint_id <> c.complaint_id
-          AND n.data_origin IN ('resident_submission','municipal_record')
+          AND n.council = c.council
+          AND ((c.data_origin = 'synthetic' AND n.data_origin = 'synthetic') OR
+              (c.data_origin <> 'synthetic' AND n.data_origin IN ('resident_submission','municipal_record')))
           AND n.updated_at > COALESCE((s.result->>'context_as_of')::timestamptz, s.saved_at)
           AND n.created_at <= CURRENT_TIMESTAMP
           AND n.created_at <= c.created_at + interval '{PATTERN_WINDOW.total_seconds()} seconds'
@@ -63,13 +67,14 @@ def snapshot_metadata(saved_at, record_updated_at, current_updated_at, *, contex
             'historical_snapshot': True}
 
 
-def saved_snapshot(cur, complaint_id):
+def saved_snapshot(cur, complaint_id, council):
     cur.execute(f"""SELECT s.result, s.saved_at, s.record_updated_at, c.updated_at,
                           {CONTEXT_CHANGED} AS context_changed, {EXPIRED} AS expired
                    FROM public.complaint_ai_snapshots s
                    JOIN public.complaints c USING (complaint_id)
-                   WHERE s.complaint_id=%s AND c.{OFFICER_ANALYSABLE}""",
-                (complaint_id,))
+                   WHERE s.complaint_id=%s AND c.{OFFICER_ANALYSABLE}
+                   AND c.council=%s AND s.result->>'jurisdiction_scope'=c.council""",
+                (complaint_id, council))
     saved = cur.fetchone()
     if saved is None:
         raise HTTPException(404, 'No saved analysis yet. Use Analyse Complaint first.')
@@ -110,8 +115,8 @@ def read_photo(complaint_id, image_path, root=None):
     return data, allowed[ext]
 
 
-def current_record(cur, complaint_id, lock=False):
-    cur.execute(f'SELECT updated_at, status, image_path, data_origin FROM public.complaints WHERE complaint_id = %s AND {OFFICER_ANALYSABLE}' + (' FOR SHARE' if lock else ''), (complaint_id,))
+def current_record(cur, complaint_id, lock=False, *, council):
+    cur.execute(f'SELECT updated_at, status, image_path, data_origin FROM public.complaints WHERE complaint_id = %s AND {OFFICER_ANALYSABLE} AND council=%s' + (' FOR SHARE' if lock else ''), (complaint_id, council))
     row = cur.fetchone()
     if not row:
         raise HTTPException(404, 'Complaint not found.')
@@ -125,7 +130,7 @@ def save_analysis(complaint_id: UUID, response: Response, current_user: dict = D
     response.headers.update(NO_CACHE)
     try:
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            before = current_record(cur, complaint_id)
+            before = current_record(cur, complaint_id, council=officer_scope(current_user))
         if before['status'] == 'rejected':
             raise HTTPException(409, 'Rejected complaints are not analysed.')
         result = jsonable_encoder(complaint_intelligence(complaint_id, current_user))
@@ -137,7 +142,7 @@ def save_analysis(complaint_id: UUID, response: Response, current_user: dict = D
         if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 100 or level not in {'low','medium','high','critical'}:
             score = level = None
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            after = current_record(cur, complaint_id, lock=True)
+            after = current_record(cur, complaint_id, lock=True, council=officer_scope(current_user))
             if before['updated_at'] != after['updated_at'] or before['status'] != after['status']:
                 raise HTTPException(409, 'Complaint changed during analysis. Please run again.')
             cur.execute('''INSERT INTO public.complaint_ai_snapshots
@@ -148,7 +153,7 @@ def save_analysis(complaint_id: UUID, response: Response, current_user: dict = D
                 result=EXCLUDED.result, priority_score=EXCLUDED.priority_score,
                 priority_level=EXCLUDED.priority_level''',
                 (complaint_id, after['updated_at'], Jsonb(result), score, level))
-            return saved_snapshot(cur, complaint_id)
+            return saved_snapshot(cur, complaint_id, officer_scope(current_user))
     except psycopg.Error:
         logger.exception('Analysis snapshot storage failed')
         raise HTTPException(503, 'Analysis could not be saved. Check database migration and connection.')
@@ -159,7 +164,7 @@ def get_saved_analysis(complaint_id: UUID, response: Response, current_user: dic
     response.headers.update(NO_CACHE)
     try:
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            return saved_snapshot(cur, complaint_id)
+            return saved_snapshot(cur, complaint_id, officer_scope(current_user))
     except psycopg.Error:
         logger.exception('Snapshot retrieval failed')
         raise HTTPException(503, 'Saved analysis unavailable. Check database setup.')
@@ -173,10 +178,10 @@ def priority_queue(response: Response, current_user: dict = Depends(officer)):
             cur.execute(f'''SELECT s.complaint_id, s.priority_score, s.priority_level, s.saved_at,
                 s.record_updated_at FROM public.complaint_ai_snapshots s
                 JOIN public.complaints c ON c.complaint_id=s.complaint_id
-                WHERE c.data_origin IN ('resident_submission','municipal_record')
+                WHERE c.data_origin IN ('resident_submission','municipal_record') AND c.council=%s
                 AND c.status IN ('submitted','under_review','in_progress')
                 AND NOT {STALE} AND s.priority_score IS NOT NULL
-                ORDER BY s.priority_score DESC, s.saved_at DESC''')
+                ORDER BY s.priority_score DESC, s.saved_at DESC''', (officer_scope(current_user),))
             return cur.fetchall()
     except psycopg.Error:
         logger.exception('Priority queue retrieval failed')
@@ -187,7 +192,7 @@ def priority_queue(response: Response, current_user: dict = Depends(officer)):
 def complaint_photo(complaint_id: UUID, current_user: dict = Depends(officer)):
     try:
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            row = current_record(cur, complaint_id)
+            row = current_record(cur, complaint_id, council=officer_scope(current_user))
     except psycopg.Error:
         logger.exception('Complaint photo lookup failed')
         raise HTTPException(503, 'Photograph unavailable.')
@@ -250,9 +255,10 @@ def snapshot_summaries(response: Response, current_user: dict = Depends(officer)
                     s.result->'comeback_detector'->>'recurrence_status' AS comeback_status
                 FROM public.complaint_ai_snapshots s
                 JOIN public.complaints c ON c.complaint_id = s.complaint_id
-                WHERE c.data_origin IN ('resident_submission', 'municipal_record')
+                WHERE c.data_origin IN ('resident_submission', 'municipal_record') AND c.council=%s
+                AND s.result->>'jurisdiction_scope'=c.council
                 ORDER BY s.saved_at DESC
-            ''')
+            ''', (officer_scope(current_user),))
             return cur.fetchall()
     except psycopg.Error:
         logger.exception('Snapshot summary retrieval failed')
@@ -271,6 +277,8 @@ def officer_analytics(
 ):
     response.headers.update(NO_CACHE)
     where_sql, params = _build_filtered_where(region=region, council=council, category=category, status=status, days=days)
+    where_sql += " AND c.council = %s"
+    params.append(officer_scope(current_user))
     try:
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(f'''
@@ -289,7 +297,7 @@ def officer_analytics(
                     {STALE} AS outdated,
                     s.result->'comeback_detector'->>'recurrence_status' AS comeback_status
                 FROM public.complaints c
-                LEFT JOIN public.complaint_ai_snapshots s ON s.complaint_id = c.complaint_id
+                LEFT JOIN public.complaint_ai_snapshots s ON s.complaint_id = c.complaint_id AND s.result->>'jurisdiction_scope'=c.council
                 WHERE {where_sql}
                 ORDER BY c.created_at ASC
             ''', params)
@@ -395,6 +403,8 @@ def export_complaints_csv(
     current_user: dict = Depends(officer),
 ):
     where_sql, params = _build_filtered_where(region=region, council=council, category=category, status=status, days=days)
+    where_sql += " AND c.council = %s"
+    params.append(officer_scope(current_user))
     try:
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(f'''
@@ -418,7 +428,7 @@ def export_complaints_csv(
                     s.saved_at AS analysis_saved_at,
                     (s.record_updated_at IS NOT NULL AND {STALE}) AS analysis_outdated
                 FROM public.complaints c
-                LEFT JOIN public.complaint_ai_snapshots s ON s.complaint_id = c.complaint_id
+                LEFT JOIN public.complaint_ai_snapshots s ON s.complaint_id = c.complaint_id AND s.result->>'jurisdiction_scope'=c.council
                 WHERE {where_sql}
                 ORDER BY c.created_at DESC
             ''', params)

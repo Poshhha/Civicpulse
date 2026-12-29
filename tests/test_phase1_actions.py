@@ -192,7 +192,7 @@ class TestPhase1GmailV3(unittest.TestCase):
             }
             self.assertEqual(client.get("/api/review/gmail-recipients").status_code, 403)
             app.dependency_overrides[get_current_user] = lambda: {
-                "user_id": uuid4(), "full_name": "Off", "email": "o@example.test", "role": "officer", "is_active": True
+                "user_id": uuid4(), "full_name": "Off", "email": "o@example.test", "role": "officer", "government_scope": "MBPP", "is_active": True
             }
             with patch.dict(os.environ, {"CP_SMTP_PASSWORD": "super-secret-value", "CP_MAIL_MODE": "capture"}, clear=False):
                 resp = client.get("/api/review/gmail-recipients")

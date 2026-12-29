@@ -1,3 +1,4 @@
+import { roleHome } from './utils/roleHome';
 import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
@@ -26,6 +27,7 @@ const ResidentComplaintDetailPage = lazy(() => import('./pages/resident/Resident
 const ResidentProfilePage = lazy(() => import('./pages/resident/ResidentProfilePage'));
 const ResidentHelpPage = lazy(() => import('./pages/resident/ResidentHelpPage'));
 
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 const OfficerLayout = lazy(() => import('./pages/officer/OfficerLayout'));
 const OfficerOverviewPage = lazy(() => import('./pages/officer/OfficerOverviewPage'));
 const ComplaintManagementPage = lazy(() => import('./pages/officer/ComplaintManagementPage'));
@@ -58,7 +60,7 @@ function RequireRole({ allowedRole, children }) {
   if (user.role !== allowedRole) {
     return (
       <Navigate
-        to={user.role === 'officer' ? '/officer/overview' : '/resident/dashboard'}
+        to={roleHome(user)}
         replace
       />
     );
@@ -96,6 +98,8 @@ function AppRoutes() {
         <Route path="profile" element={<ResidentProfilePage />} />
         <Route path="help" element={<ResidentHelpPage />} />
       </Route>
+
+      <Route path="/admin" element={<RequireRole allowedRole="state_admin"><AdminPage /></RequireRole>} />
 
       {/* Officer Portal */}
       <Route

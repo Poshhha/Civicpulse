@@ -16,8 +16,9 @@ params = conninfo_to_dict(dsn)
 if params.get("dbname") != "civicpulse_db" or params.get("host", "localhost") not in ("localhost","127.0.0.1","::1"):
     raise SystemExit("Expected original local civicpulse_db.")
 with psycopg.connect(dsn) as conn:
-    conn.execute("SELECT category_state, sharing_consent_at FROM complaints LIMIT 0")
-    for table in ("complaint_review_events","council_referrals"):
+    conn.execute("SELECT category_state, sharing_consent_at, reporting_mode, department_code FROM complaints LIMIT 0")
+    conn.execute("SELECT government_scope FROM users LIMIT 0")
+    for table in ("complaint_review_events","council_referrals","civic_departments"):
         conn.execute(f"SELECT * FROM {table} LIMIT 0")
 print("Starting original database. Referral capture only; no live council email.")
 env = dict(os.environ, DATABASE_URL=dsn, CP_DEMO="0", CP_MAIL_MODE="capture",

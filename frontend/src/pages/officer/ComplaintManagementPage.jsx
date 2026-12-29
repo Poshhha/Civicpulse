@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import React, { useMemo, useState } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { Search, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -9,6 +10,7 @@ import { CATEGORY_KEYS, STATUS_KEYS, formatShortDate, getSnapshotState } from '.
 const PAGE_SIZE = 10;
 
 export default function ComplaintManagementPage() {
+  const { user } = useAuth();
   const { records, snapshotMap, loading, error } = useOutletContext();
   const { t, lang, formatRegion } = useI18n();
 
@@ -166,8 +168,7 @@ export default function ComplaintManagementPage() {
             <label className="cp-label" htmlFor="off-cn">{t('officer.filterCouncil')}</label>
             <select id="off-cn" className="cp-select" value={councilFilter} onChange={(e) => { setCouncilFilter(e.target.value); setPage(1); }}>
               <option value="all">{t('common.all')}</option>
-              <option value="MBPP">MBPP</option>
-              <option value="MBSP">MBSP</option>
+              <option value={user.government_scope}>{user.government_scope}</option>
             </select>
           </div>
 

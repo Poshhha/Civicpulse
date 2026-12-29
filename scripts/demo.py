@@ -91,7 +91,7 @@ def seed(storage):
     from backend.officer_workspace import save_analysis
     from backend.database import get_connection
     from fastapi import Response
-    officer, resident = uuid4(), uuid4()
+    officer, mainland_officer, administrator, resident = uuid4(), uuid4(), uuid4(), uuid4()
     password = (storage/'password.txt').read_text()
     now = datetime.now(timezone.utc)
     ids = []
@@ -99,13 +99,13 @@ def seed(storage):
         if db.info.dbname != storage.name:
             raise RuntimeError('Wrong database.')
         db.autocommit = True
-        for filename in ['demo_base','complaint_notes_and_history','complaint_ai_snapshots','investigation']:
+        for filename in ['demo_base','complaint_notes_and_history','complaint_ai_snapshots','investigation','phase3_privacy_reporting','phase4_governance','phase5_department_routing']:
             db.execute((ROOT/'database'/(filename+'.sql')).read_text(encoding='utf8'))
         db.execute('ALTER TABLE complaints ALTER COLUMN is_demo SET DEFAULT true')
         with db.transaction():
-            for uid, role in [(officer,'officer'), (resident,'resident')]:
-                db.execute("""INSERT INTO users(user_id,full_name,email,password_hash,role,is_active)
-                    VALUES (%s,%s,%s,%s,%s,true)""", (uid, 'Demo '+role, role+'@example.test', hash_password(password),role))
+            for uid, role, scope, label in [(officer,'officer','MBPP','officer'), (mainland_officer,'officer','MBSP','mbsp'), (administrator,'officer','STATE','admin'), (resident,'resident',None,'resident')]:
+                db.execute("""INSERT INTO users(user_id,full_name,email,password_hash,role,is_active,government_scope)
+                    VALUES (%s,%s,%s,%s,%s,true,%s)""", (uid, 'Demo '+label, label+'@example.test', hash_password(password),role,scope))
             for i, (label,title,text,address,lat,lon,hours,status) in enumerate(CASES, 1):
                 cid = uuid4()
                 ids.append(cid)
@@ -129,13 +129,17 @@ def seed(storage):
                      None if i==17 else 'MBPP' if island else 'MBSP',image,status,created,changed,
                      changed if status=='resolved' else None,state,detected,status!='submitted',
                      None if i in (11,17) else created))
+                case_officer = officer if island else mainland_officer
                 if status!='submitted':
                     db.execute("""INSERT INTO complaint_status_history VALUES (%s,%s,'submitted',%s,%s,%s)""",
-                               (uuid4(),cid,status,officer,changed))
+                               (uuid4(),cid,status,case_officer,changed))
                     db.execute("""INSERT INTO complaint_notes VALUES (%s,%s,%s,%s,%s)""",
-                               (uuid4(),cid,officer,'Simulation. Check site conditions and maintenance logs.',changed))
+                               (uuid4(),cid,case_officer,'Simulation. Check site conditions and maintenance logs.',changed))
     for i,cid in enumerate(ids,1):
-        result = save_analysis(cid, Response(), dict(role='officer', user_id=officer))
+        if i == 17:
+            continue  # state administrator must assign the unknown jurisdiction
+        island = CASES[i-1][5] < 100.35
+        result = save_analysis(cid, Response(), dict(role='officer', user_id=officer if island else mainland_officer, government_scope='MBPP' if island else 'MBSP'))
         f = result['summary']
         print(i, result['photo_identifier'].get('category'), f['priority'], f['related'],
               f['recurrence'], f['radar_status'], flush=True)
@@ -159,7 +163,7 @@ def main():
     if fresh:
         seed(storage)
     if command != 'start':
-        print('Demo ready. Login password stored under .cache/demo/<current>/password.txt')
+        print('Demo ready. Login: officer@example.test (MBPP), mbsp@example.test, admin@example.test, resident@example.test. Password stored under .cache/demo/<current>/password.txt')
         return
     import uvicorn
     env = dict(os.environ, VITE_DEMO='1', VITE_API_BASE_URL='http://127.0.0.1:8000')

@@ -1,3 +1,4 @@
+import { roleHome } from '../../utils/roleHome';
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
@@ -14,7 +15,7 @@ export default function PublicNavbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isLanding = location.pathname === '/';
-  const portalPath = user?.role === 'officer' ? '/officer/overview' : '/resident/dashboard';
+  const portalPath = roleHome(user);
 
   return (
     <header
@@ -72,7 +73,7 @@ export default function PublicNavbar() {
             <LanguageSwitcher />
           {user ? (
             <Link to={portalPath} className="cp-btn cp-btn-primary cp-btn-sm" style={{ textDecoration: 'none' }}>
-              {user.role === 'officer' ? t('landing.ctaOfficer') : t('nav.residentDashboard')}
+              {user.role === 'state_admin' ? t('governance.statePortal') : user.role === 'officer' ? t('landing.ctaOfficer') : t('nav.residentDashboard')}
             </Link>
           ) : (
             <>

@@ -45,6 +45,8 @@ def phase6_database():
         ''')
         conn.execute((MIGRATION.parent / "investigation.sql").read_text(encoding="utf8"))
         conn.execute((MIGRATION.parent / "phase3_privacy_reporting.sql").read_text(encoding="utf8"))
+        conn.execute((MIGRATION.parent / "phase4_governance.sql").read_text(encoding="utf8"))
+        conn.execute((MIGRATION.parent / "phase5_department_routing.sql").read_text(encoding="utf8"))
     return connect
 
 
@@ -57,11 +59,12 @@ def apply_migration(connect):
 @pytest.fixture
 def cases(phase6_database, monkeypatch):
     connect = phase6_database
-    for module in (auth, complaint_activity, main):
+    from backend import admin_routes, auth_routes, ai_routes, officer_workspace, referrals
+    for module in (auth, complaint_activity, main, admin_routes, auth_routes, ai_routes, officer_workspace, referrals):
         monkeypatch.setattr(module, 'get_connection', connect)
 
     users = {
-        key: {'user_id': uuid4(), 'full_name': name, 'role': role}
+        key: {'user_id': uuid4(), 'full_name': name, 'role': role, 'government_scope': 'MBPP' if role == 'officer' else None}
         for key, name, role in (
             ('officer', 'Test Officer', 'officer'),
             ('owner', 'Test Owner', 'resident'),
@@ -72,13 +75,13 @@ def cases(phase6_database, monkeypatch):
     with connect() as conn:
         for user in users.values():
             conn.execute('''
-                INSERT INTO public.users (user_id, full_name, email, password_hash, role, is_active)
-                VALUES (%s, %s, %s, 'unused-by-token-tests', %s, TRUE)
-            ''', (user['user_id'], user['full_name'], f"{user['user_id']}@example.test", user['role']))
+                INSERT INTO public.users (user_id, full_name, email, password_hash, role, is_active, government_scope)
+                VALUES (%s, %s, %s, 'unused-by-token-tests', %s, TRUE, %s)
+            ''', (user['user_id'], user['full_name'], f"{user['user_id']}@example.test", user['role'], user['government_scope']))
             user['email'] = f"{user['user_id']}@example.test"
         conn.execute('''
-            INSERT INTO public.complaints (complaint_id, user_id, title, description, category, status, data_origin)
-            VALUES (%s, %s, 'Test complaint', 'Isolated Phase 6 fixture', 'pothole', 'under_review', 'resident_submission')
+            INSERT INTO public.complaints (complaint_id, user_id, title, description, category, status, data_origin, council)
+            VALUES (%s, %s, 'Test complaint', 'Isolated Phase 6 fixture', 'pothole', 'under_review', 'resident_submission', 'MBPP')
         ''', (complaint_id, users['owner']['user_id']))
     apply_migration(connect)
 
@@ -206,7 +209,7 @@ def test_live_officer_workflow(cases, monkeypatch, tmp_path):
         assert response.status_code == 201 and response.json()['user']['role'] == 'resident'
         if role == 'officer':
             with connect() as conn:
-                conn.execute("UPDATE users SET role='officer' WHERE email=%s", (payload['email'],))
+                conn.execute("UPDATE users SET role='officer', government_scope='MBPP' WHERE email=%s", (payload['email'],))
         login = client.post('/api/auth/login', json=payload).json()
         assert login['user']['role'] == role
         return {'Authorization': 'Bearer ' + login['access_token']}
@@ -273,8 +276,8 @@ def test_live_officer_workflow(cases, monkeypatch, tmp_path):
     synthetic_id = uuid4()
     with connect() as conn:
         conn.execute("""INSERT INTO complaints
-            (complaint_id,user_id,title,description,category,latitude,longitude,status,data_origin)
-            SELECT %s,user_id,title,description,category,latitude,longitude,status,'synthetic'
+            (complaint_id,user_id,title,description,category,latitude,longitude,status,data_origin,council,region)
+            SELECT %s,user_id,title,description,category,latitude,longitude,status,'synthetic',council,region
             FROM complaints WHERE complaint_id=%s""", (synthetic_id, second))
     # Officers may inspect synthetic complaints for demonstration.
     demo_path = f'/api/complaints/{synthetic_id}'
@@ -330,7 +333,7 @@ def test_review_delivery(cases, monkeypatch, tmp_path):
     base = '/api/review/'+cid
     officer = headers['officer']
     row = client.get(path,headers=officer).json()
-    decision = dict(category='flooding',council='MBSP',updated_at=row['updated_at'])
+    decision = dict(category='flooding',department_code='engineering',council='MBPP',updated_at=row['updated_at'])
     assert client.post(base+'/confirm',json=decision,headers=headers['owner']).status_code == 403
     assert client.post(base+'/confirm',json=decision,headers=officer).status_code == 200
     assert client.post(base+'/confirm',json=decision,headers=officer).status_code == 409
@@ -343,12 +346,13 @@ def test_review_delivery(cases, monkeypatch, tmp_path):
             FROM complaints WHERE complaint_id=%s''',(
                 json.dumps({
                     "schema_version": ANALYSIS_SCHEMA_VERSION,
+                    "jurisdiction_scope": "MBPP",
                     "smart_priority": {"level": "high"}
                 }), cid))
     preview_response = client.get(base+'/preview',headers=officer)
     assert preview_response.status_code == 200, preview_response.text
     preview = preview_response.json()
-    assert preview['recipient']=='mbsp@capture.invalid'
+    assert preview['recipient']=='mbpp.engineering@capture.invalid'
     assert users['owner']['email'] in preview['body']
     payload = dict(status='in_progress',report_reviewed=True,approval=preview['approval'])
     for code in (200,409):
@@ -376,3 +380,133 @@ def test_automatic_dispute(cases, monkeypatch):
     endpoint='/api/review/'+row['complaint_id']+'/dispute'
     assert client.post(endpoint,headers=headers['other']).status_code==404
     assert client.post(endpoint,headers=headers['owner']).json()['category'] is None
+
+
+def test_phase4_jurisdiction_and_state_governance(cases):
+    """Real database access checks; no model inference or email is needed."""
+    client, mbpp_path, headers, users, connect = cases
+    state_id, mainland_id, unassigned_officer_id = uuid4(), uuid4(), uuid4()
+    mainland_case, unassigned_case = uuid4(), uuid4()
+    with connect() as db:
+        for uid, scope in ((state_id,'STATE'),(mainland_id,'MBSP'),(unassigned_officer_id,None)):
+            db.execute("""INSERT INTO users(user_id,full_name,email,password_hash,role,is_active,government_scope)
+                VALUES (%s,'Scope fixture',%s,'unused','officer',TRUE,%s)""",(uid,f'{uid}@example.test',scope))
+        for cid, scope in ((mainland_case,'MBSP'),(unassigned_case,None)):
+            db.execute("""INSERT INTO complaints(complaint_id,user_id,title,description,category,status,data_origin,council)
+                VALUES (%s,%s,'Scope test','Isolated record','pothole','submitted','resident_submission',%s)""",
+                (cid,users['owner']['user_id'],scope))
+        db.execute("UPDATE complaints SET reporting_mode='identity_protected' WHERE complaint_id=%s",(mainland_case,))
+        db.execute((MIGRATION.parent/'complaint_ai_snapshots.sql').read_text(encoding='utf8'))
+        # Pre-governance snapshots must not be downloadable, even by the right council.
+        db.execute("""INSERT INTO complaint_ai_snapshots(complaint_id,record_updated_at,result)
+            SELECT complaint_id,updated_at,'{}'::jsonb FROM complaints WHERE complaint_id=%s""",
+            (mainland_case,))
+    def token(uid):
+        return {'Authorization':'Bearer '+auth.create_access_token({'user_id':uid})}
+    mbsp, state, legacy = token(mainland_id), token(state_id), token(unassigned_officer_id)
+    mbpp = headers['officer']
+    mbsp_path = f'/api/complaints/{mainland_case}'
+    assert client.get('/api/auth/me',headers=state).json()['role']=='state_admin'
+    assert client.get('/api/auth/me',headers=mbsp).json()['government_scope']=='MBSP'
+    assert client.get('/api/complaints',headers=legacy).status_code == 403
+    assert client.get('/api/admin/overview',headers=mbpp).status_code == 403
+    assert client.get('/api/admin/officers',headers=headers['owner']).status_code == 403
+    assert client.get('/api/admin/overview',headers=state).status_code == 200
+    assert client.get('/api/complaints',headers=state).status_code == 403
+    for account, foreign in ((mbpp,mbsp_path),(mbsp,mbpp_path)):
+        cid=foreign.rsplit('/',1)[-1]
+        for endpoint in (foreign,foreign+'/photo',foreign+'/notes',foreign+'/status-history',
+                f'/api/intelligence/complaints/{cid}',f'/api/officer-workspace/complaints/{cid}/analysis',
+                f'/api/officer-workspace/complaints/{cid}/photo',f'/api/review/{cid}/history',
+                f'/api/review/{cid}/report.pdf',f'/api/review/{cid}/preview'):
+            assert client.get(endpoint,headers=account).status_code==404, endpoint
+        assert client.post(foreign+'/notes',headers=account,json={'note_text':'Denied'}).status_code==404
+        assert client.patch(foreign+'/status',headers=account,json={'status':'resolved'}).status_code==404
+        assert client.post(f'/api/officer-workspace/complaints/{cid}/analysis',headers=account).status_code==404
+        assert client.post(f'/api/review/{cid}/retry',headers=account).status_code==404
+        assert cid not in client.get('/api/complaints',headers=account).text
+        assert cid not in client.get('/api/officer-workspace/export.csv',headers=account).text
+    protected = client.get(mbsp_path,headers=mbsp)
+    assert protected.status_code==200 and 'user_id' not in protected.json()
+    assert protected.json()['reporter_identity_hidden'] is True
+    assert client.get(mbpp_path,headers=mbpp).status_code==200
+    assert client.get(mbsp_path,headers=headers['owner']).status_code==200
+    assert client.get(f'/api/officer-workspace/complaints/{mainland_case}/analysis',headers=mbsp).status_code==404
+    assert client.get('/api/officer-workspace/analytics?council=MBSP',headers=mbpp).json()['total_complaints']==0
+    assert client.patch(mbpp_path+'/status',headers=state,json={'status':'resolved'}).status_code==403
+    assign_path=f'/api/admin/complaints/{unassigned_case}/assignment'
+    assert client.patch(assign_path,headers=mbpp,json={'council':'MBPP'}).status_code==403
+    assert client.patch(assign_path,headers=state,json={'council':'MBSP'}).status_code==200
+    assert client.get(f'/api/complaints/{unassigned_case}',headers=mbsp).status_code==200
+    assert client.get(f'/api/complaints/{unassigned_case}',headers=mbpp).status_code==404
+    assert client.patch(assign_path,headers=state,json={'council':'MBPP'}).status_code==404
+    row=client.get(mbpp_path,headers=mbpp).json()
+    assert client.post(f"/api/review/{row['complaint_id']}/confirm",headers=mbpp,
+                       json={'council':'MBSP','updated_at':row['updated_at']}).status_code==403
+    new_account={'email':f'{uuid4()}@example.test','full_name':'New MBSP Officer',
+                 'password':'test-password-only','government_scope':'MBSP'}
+    assert client.post('/api/admin/officers',headers=mbpp,json=new_account).status_code==403
+    created=client.post('/api/admin/officers',headers=state,json=new_account)
+    assert created.status_code==201 and 'password_hash' not in created.json()
+    signed_in=client.post('/api/auth/login',json={'email':new_account['email'],'password':new_account['password']})
+    assert signed_in.status_code==200 and signed_in.json()['user']['government_scope']=='MBSP'
+    accounts=client.get('/api/admin/officers',headers=state).json()
+    assert all(a['government_scope']!='STATE' and 'password_hash' not in a for a in accounts)
+    assert client.patch(f'/api/admin/officers/{state_id}',headers=state,
+                        json={'government_scope':'MBPP','is_active':False}).status_code==404
+    assert client.patch(f'/api/admin/officers/{mainland_id}',headers=state,
+                        json={'government_scope':'MBSP','is_active':False}).status_code==200
+    assert client.get('/api/complaints',headers=mbsp).status_code==401
+    assert client.patch(f'/api/admin/officers/{unassigned_officer_id}',headers=state,
+                        json={'government_scope':'MBPP','is_active':True}).status_code==200
+    assert client.get(mbpp_path,headers=legacy).status_code==200
+    # Public registration never honors a forged role or scope.
+    payload={'email':f'{uuid4()}@example.test','full_name':'Resident fixture','password':'test-password-only',
+             'role':'officer','government_scope':'STATE'}
+    registered=client.post('/api/auth/register',json=payload)
+    assert registered.status_code==201 and registered.json()['user']['role']=='resident'
+    assert registered.json()['user']['government_scope'] is None
+
+
+def test_phase5_department_assignment_and_transfer(cases):
+    client,path,headers,users,connect=cases
+    state_id,mbsp_id=uuid4(),uuid4()
+    with connect() as db:
+        for uid,scope in ((state_id,'STATE'),(mbsp_id,'MBSP')):
+            db.execute("""INSERT INTO users(user_id,full_name,email,password_hash,role,is_active,government_scope)
+                VALUES (%s,'Routing fixture',%s,'unused','officer',TRUE,%s)""",(uid,f'{uid}@example.test',scope))
+    def token(uid):
+        return {'Authorization':'Bearer '+auth.create_access_token({'user_id':uid})}
+    state,mbsp,mbpp=token(state_id),token(mbsp_id),headers['officer']
+    cid=path.rsplit('/',1)[-1]
+    route=f'/api/review/{cid}/routing'
+    config='/api/admin/departments/MBPP/roads'
+    assert client.get(route,headers=mbsp).status_code==404
+    assert client.get(route,headers=headers['owner']).status_code==403
+    suggested=client.get(route,headers=mbpp).json()
+    assert suggested['recommended_department']=='roads'
+    assert len(suggested['departments'])==6
+    all_depts=client.get('/api/admin/departments',headers=state).json()
+    assert len(all_depts)==12
+    assert client.get('/api/admin/departments',headers=mbpp).status_code==403
+    payload={'name_en':'Roads prototype','name_ms':'Jalan prototaip','capture_recipient':'worker@gmail.com','active':True}
+    assert client.patch(config,headers=state,json=payload).status_code==422
+    payload['capture_recipient']='mbpp.roads@capture.invalid'
+    assert client.patch(config,headers=mbpp,json=payload).status_code==403
+    assert client.patch(config,headers=state,json=payload).status_code==200
+    row=client.get(path,headers=mbpp).json()
+    decision={'category':'pothole','council':'MBPP','department_code':'unknown','updated_at':row['updated_at']}
+    assert client.post(f'/api/review/{cid}/confirm',headers=mbpp,json=decision).status_code==409
+    decision['department_code']='roads'
+    assigned=client.post(f'/api/review/{cid}/confirm',headers=mbpp,json=decision)
+    assert assigned.status_code==200 and assigned.json()['department_code']=='roads'
+    row=assigned.json()
+    data={'council':'MBSP','reason':'Corrected jurisdiction after review','updated_at':row['updated_at']}
+    endpoint=f'/api/admin/complaints/{cid}/transfer'
+    assert client.patch(endpoint,headers=mbpp,json=data).status_code==403
+    assert client.patch(endpoint,headers=state,json=data).status_code==200
+    assert client.get(path,headers=mbpp).status_code==404
+    transferred=client.get(path,headers=mbsp).json()
+    assert transferred['department_code'] is None and not transferred['council_confirmed']
+    assert client.patch(endpoint,headers=state,json=data).status_code==409
+    assert 'state_transferred' in client.get(f'/api/review/{cid}/history',headers=mbsp).text

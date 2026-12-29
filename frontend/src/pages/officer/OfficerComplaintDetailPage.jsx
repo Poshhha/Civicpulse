@@ -363,11 +363,9 @@ function OfficerComplaintDetail({ complaintId }) {
 
           {aiError && <Alert variant="error">{aiError}</Alert>}
 
-          {aiData?._snapshot && (
+          {aiData?._snapshot && isStale && (
             <Alert variant={isStale ? 'warning' : 'info'}>
-              <strong>{t('officer.snapshotSavedLabel')}</strong>{' '}
-              {formatDateTime(aiData._snapshot.saved_at, lang)} —{' '}
-              {isStale ? t('officer.snapshotStaleWarning') : t('officer.snapshotFreshNote')}
+              {t('officer.snapshotStaleWarning')}
             </Alert>
           )}
 

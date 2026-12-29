@@ -9,7 +9,7 @@ Use PowerShell in the repository root with the project virtual environment, requ
     .venv\Scripts\python.exe scripts/demo.py init
     .venv\Scripts\python.exe scripts/demo.py start
 
-Open http://localhost:5173 and use officer@example.test or resident@example.test. Open the generated password locally with the command below. Never share this file.
+Open http://localhost:5173 and use officer@example.test (MBPP), mbsp@example.test (MBSP), admin@example.test (state), or resident@example.test. Open the generated password locally with the command below. Never share this file.
 
     notepad.exe (Join-Path ".cache\demo" ((Get-Content .cache\demo\current) + "\password.txt"))
 

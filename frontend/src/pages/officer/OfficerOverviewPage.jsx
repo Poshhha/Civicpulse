@@ -33,7 +33,8 @@ import { formatDateTime, getSnapshotState, isActiveStatus } from '../../utils/fo
 const CHART_COLORS = ['#22d3ee', '#14b8a6', '#38bdf8', '#f59e0b', '#f97316', '#a855f7'];
 
 export default function OfficerOverviewPage() {
-  const { records, snapshotMap, loading, error } = useOutletContext();
+  const { records: allRecords, snapshotMap, loading, error } = useOutletContext();
+  const records = useMemo(() => allRecords.filter(r=>r.data_origin !== 'synthetic'), [allRecords]);
   const { t, lang, formatCategory, formatStatus, formatRegion } = useI18n();
 
   const [radarData, setRadarData] = useState(null);

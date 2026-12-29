@@ -11,11 +11,13 @@ import {
 } from 'lucide-react';
 import PortalShell from '../../components/layout/PortalShell';
 import { fetchComplaints, fetchSnapshotSummaries } from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 import { isLiveComplaint } from '../../utils/formatters';
 
 export default function OfficerLayout() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const location = useLocation();
 
   const [records, setRecords] = useState([]);
@@ -42,7 +44,10 @@ export default function OfficerLayout() {
       setRecords(Array.isArray(complaintsRes) ? complaintsRes.filter(isLiveComplaint) : []);
       setSnapshots(Array.isArray(snapshotsRes) ? snapshotsRes : []);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err.message || 'Unable to load officer workspace data.');
+      if (!controller.signal.aborted) {
+        setRecords([]); setSnapshots([]);
+        setError(err.message || 'Unable to load officer workspace data.');
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -107,8 +112,8 @@ export default function OfficerLayout() {
   return (
     <PortalShell
       navItems={navItems}
-      pageTitle={pageTitle}
-      portalLabel={t('officer.portalLabel')}
+      pageTitle={user?.government_scope + ' · ' + pageTitle}
+      portalLabel={user?.government_scope + ' · ' + t('officer.portalLabel')}
       onRefresh={refresh}
       refreshing={loading}
     >

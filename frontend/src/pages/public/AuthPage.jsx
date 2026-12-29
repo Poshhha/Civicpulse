@@ -1,3 +1,4 @@
+import { roleHome } from '../../utils/roleHome';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ShieldAlert, LogIn, UserPlus } from 'lucide-react';
@@ -25,7 +26,7 @@ export default function AuthPage({ defaultMode = 'login' }) {
 
   useEffect(() => {
     if (user) {
-      navigate(user.role === 'officer' ? '/officer/overview' : '/resident/dashboard', { replace: true });
+      navigate(roleHome(user), { replace: true });
     }
   }, [user, navigate]);
 
@@ -55,7 +56,7 @@ export default function AuthPage({ defaultMode = 'login' }) {
           : await login(email, form.password);
 
       notify(`${t('auth.welcomeBack')}, ${authed.full_name}`, 'success');
-      navigate(authed.role === 'officer' ? '/officer/overview' : '/resident/dashboard', { replace: true });
+      navigate(roleHome(authed), { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed.');
     } finally {
