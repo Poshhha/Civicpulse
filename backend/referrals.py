@@ -210,7 +210,26 @@ def department_for(cur, row):
     return dept
 
 
+def delivery_mode(dbname):
+    return "capture" if (
+        dbname.startswith("civicpulse_phase6_test_")
+        and os.getenv("CP_MAIL_MODE") == "capture"
+    ) else "smtp"
+
+
 def transport(row, dbname, department=None):
+    if delivery_mode(dbname) == "capture":
+        require(
+            not row.get("is_demo"),
+            "Demo records cannot be sent externally."
+        )
+        recipient = (department or {}).get("capture_recipient") or ""
+        require(
+            valid_capture_recipient(recipient),
+            "Configure a valid capture recipient."
+        )
+        return "capture", "civicpulse@capture.invalid", recipient
+
     require(os.getenv('CP_DEMO') != '1' and not row.get('is_demo'), 'Demo records cannot be sent externally.')
     recipient = (department or {}).get('gmail_recipient') or ''
     require(bool(re.fullmatch(r"[a-z0-9._+\-]+@gmail[.]com", recipient)), 'Configure the department Gmail address.')
@@ -224,7 +243,7 @@ def transport(row, dbname, department=None):
 
 def prepare(cur, row, *, manual=False):
     cid = row['complaint_id']
-    require(row['status'] in ('submitted','under_review','in_progress'), 'Active complaint required.')
+    require(row['status'] in ('submitted','under_review','awaiting_resident_response', 'in_progress'), 'Active complaint required.')
     require(row['category_state']=='confirmed' and row['category'] in CATEGORIES, 'Confirm the category.')
     require(row['council_confirmed'] and row['council'], 'Confirm council responsibility.')
     mode = (row.get('reporting_mode') or 'normal').lower()
@@ -354,8 +373,8 @@ def retry(cid: UUID, user=Depends(officer)):
     with get_connection() as db, db.cursor(row_factory=dict_row) as cur:
         current_record(cur, cid, council=officer_scope(user))
         cur.execute("""UPDATE council_referrals SET delivery='queued', next_attempt=now()
-                     WHERE complaint_id=%s AND governance_scoped AND department_code IS NOT NULL AND mode='smtp' AND delivery='failed' AND attempts<%s RETURNING attempts""",
-                    (cid, MAX_ATTEMPTS))
+                     WHERE complaint_id=%s AND governance_scoped AND department_code IS NOT NULL AND mode=%s AND delivery='failed' AND attempts<%s RETURNING attempts""",
+                    (cid, delivery_mode(db.info.dbname), MAX_ATTEMPTS))
         require(cur.fetchone(), 'Retry unavailable or attempt limit reached.')
         audit(cur, cid, user['user_id'], 'retry')
         return {'ok': True}
@@ -395,8 +414,12 @@ def dispatch_one():
         for abandoned in cur.fetchall():
             audit(cur, abandoned['complaint_id'], abandoned['approved_by'], 'uncertain')
         cur.execute("""SELECT * FROM council_referrals WHERE delivery IN ('queued','failed')
-                       AND governance_scoped AND department_code IS NOT NULL AND mode='smtp' AND next_attempt<=now() AND attempts<%s ORDER BY approved_at LIMIT 1
-                       FOR UPDATE SKIP LOCKED""", (MAX_ATTEMPTS,))
+                       AND governance_scoped AND department_code IS NOT NULL
+                       AND mode = %s AND next_attempt<=now() AND attempts<%s ORDER BY approved_at LIMIT 1
+                       FOR UPDATE SKIP LOCKED""", (
+                           delivery_mode(db.info.dbname),
+                           MAX_ATTEMPTS,
+                       ))
         job = cur.fetchone()
         if not job:
             return False

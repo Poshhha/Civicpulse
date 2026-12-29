@@ -10,6 +10,7 @@ export const CATEGORY_KEYS = [
 export const STATUS_KEYS = [
   'submitted',
   'under_review',
+  'awaiting_resident_response',
   'in_progress',
   'resolved',
   'rejected',
@@ -62,7 +63,7 @@ export function getSnapshotState(complaint, snapshotMap) {
 }
 
 export function isActiveStatus(status) {
-  return ['submitted', 'under_review', 'in_progress'].includes(status);
+  return ['submitted', 'under_review', 'awaiting_resident_response', 'in_progress'].includes(status);
 }
 
 export function isLiveComplaint(record) {

@@ -19,10 +19,10 @@ CREATE TABLE IF NOT EXISTS public.complaint_status_history (
     history_id UUID PRIMARY KEY,
     complaint_id UUID NOT NULL REFERENCES public.complaints(complaint_id) ON DELETE CASCADE,
     previous_status TEXT NOT NULL CHECK (
-        previous_status IN ('submitted', 'under_review', 'in_progress', 'resolved', 'rejected')
+        previous_status IN ('submitted', 'under_review', 'awaiting_resident_response', 'in_progress', 'resolved', 'rejected')
     ),
     new_status TEXT NOT NULL CHECK (
-        new_status IN ('submitted', 'under_review', 'in_progress', 'resolved', 'rejected')
+        new_status IN ('submitted', 'under_review', 'awaiting_resident_response', 'in_progress', 'resolved', 'rejected')
     ),
     changed_by UUID NOT NULL REFERENCES public.users(user_id),
     changed_at TIMESTAMPTZ NOT NULL,

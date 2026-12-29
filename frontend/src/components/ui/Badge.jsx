@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 const STATUS_CLASS = {
   submitted: 'cp-badge-cyan',
   under_review: 'cp-badge-warning',
+  awaiting_resident_response: 'cp-badge-warning',
   in_progress: 'cp-badge-teal',
   resolved: 'cp-badge-success',
   rejected: 'cp-badge-critical',

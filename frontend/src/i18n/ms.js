@@ -69,6 +69,7 @@ const ms = {
   statuses: {
     submitted: 'Dihantar',
     under_review: 'Dalam Semakan',
+    awaiting_resident_response: 'Menunggu Maklum Balas Penduduk',
     in_progress: 'Dalam Tindakan',
     resolved: 'Selesai',
     rejected: 'Ditolak',

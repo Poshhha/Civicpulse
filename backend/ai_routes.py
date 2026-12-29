@@ -32,6 +32,21 @@ def complaint_intelligence(complaint_id: UUID, current_user: dict = Depends(offi
                     raise HTTPException(404, 'Complaint not found.')
                 live_at = current.pop('live_at')
                 is_synthetic = current.get('data_origin') == 'synthetic'
+                if not is_synthetic:
+                    cur.execute("SELECT to_regclass('public.complaint_messages') IS NOT NULL AS enabled")
+                    if cur.fetchone()['enabled']:
+                        cur.execute("""SELECT cm.message_id, cm.message_text, cm.attachment_path
+                            FROM public.complaint_messages cm JOIN public.complaints c ON c.complaint_id = cm.complaint_id
+                            WHERE cm.complaint_id = %s AND cm.sender_id = c.user_id AND c.council = %s
+                            ORDER BY cm.created_at DESC, cm.message_id DESC LIMIT 20""", (complaint_id, officer_scope(current_user)))
+                        followups = cur.fetchall()
+                        text = '\n'.join(m['message_text'] for m in reversed(followups) if m['message_text'])[-10000:]
+                        if text:
+                            current['description'] = (current.get('description') or '') + '\n\nResident follow-up information:\n' + text
+                        for m in followups:
+                            if m['attachment_path'] and m['attachment_path'].rsplit('/',1)[-1].rsplit('.',1)[0] == str(m['message_id']):
+                                current['supplemental_image_path'] = m['attachment_path']
+                                break
                 candidate_filter = SYNTHETIC_ONLY if is_synthetic else LIVE
                 end = min(live_at, current['created_at'] + PATTERN_WINDOW)
                 start = current['created_at'] - timedelta(days=365)

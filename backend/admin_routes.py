@@ -52,7 +52,7 @@ def overview(response: Response, user=Depends(administrator)):
             groups[row['council']][row['status']] = row['count']
         cur.execute(f"""SELECT complaint_id, category, region, latitude, longitude, status, created_at
             FROM complaints WHERE {LIVE} AND (council IS NULL OR council NOT IN ('MBPP','MBSP'))
-            AND status IN ('submitted','under_review','in_progress') ORDER BY created_at ASC""")
+            AND status IN ('submitted','under_review','awaiting_resident_response', 'in_progress') ORDER BY created_at ASC""")
         return {'by_council': groups, 'unassigned': cur.fetchall()}
 
 
@@ -105,7 +105,7 @@ def assign_complaint(complaint_id: UUID, data: Assignment, user=Depends(administ
         cur.execute(f"""UPDATE complaints SET council=%s, region=%s, department_code=NULL, council_confirmed=FALSE,
             updated_at=clock_timestamp() WHERE complaint_id=%s AND {LIVE}
             AND (council IS NULL OR council NOT IN ('MBPP','MBSP'))
-            AND status IN ('submitted','under_review','in_progress')
+            AND status IN ('submitted','under_review','awaiting_resident_response', 'in_progress')
             AND NOT EXISTS (SELECT 1 FROM council_referrals WHERE complaint_id=complaints.complaint_id)
             RETURNING complaint_id,council,status""", (data.council,'island' if data.council=='MBPP' else 'mainland',complaint_id))
         row = cur.fetchone()
@@ -134,7 +134,7 @@ def departments(response: Response, user=Depends(administrator)):
     response.headers['Cache-Control'] = 'no-store'
     with get_connection() as db, db.cursor(row_factory=dict_row) as cur:
         cur.execute(f"""SELECT d.*, count(c.complaint_id) FILTER (WHERE c.status IN
-            ('submitted','under_review','in_progress')) AS active_workload,
+            ('submitted','under_review','awaiting_resident_response', 'in_progress')) AS active_workload,
             count(r.complaint_id) AS referral_count
             FROM civic_departments d LEFT JOIN complaints c ON c.council=d.council
             AND c.department_code=d.code AND c.data_origin IN ('resident_submission','municipal_record')
@@ -169,7 +169,7 @@ def routing_cases(response: Response, user=Depends(administrator)):
     with get_connection() as db, db.cursor(row_factory=dict_row) as cur:
         cur.execute(f"""SELECT complaint_id,category,region,council,latitude,longitude,status,updated_at
             FROM complaints WHERE {LIVE} AND council IN ('MBPP','MBSP')
-            AND status IN ('submitted','under_review','in_progress')
+            AND status IN ('submitted','under_review','awaiting_resident_response', 'in_progress')
             AND NOT EXISTS (SELECT 1 FROM council_referrals WHERE complaint_id=complaints.complaint_id)
             ORDER BY updated_at DESC""")
         return cur.fetchall()
@@ -181,7 +181,7 @@ def transfer_complaint(complaint_id: UUID, data: Transfer, user=Depends(administ
         raise HTTPException(422,'Provide a transfer reason.')
     with get_connection() as db, db.cursor(row_factory=dict_row) as cur:
         cur.execute(f"""SELECT council,updated_at,department_code FROM complaints WHERE complaint_id=%s
-            AND {LIVE} AND status IN ('submitted','under_review','in_progress') FOR UPDATE""",(complaint_id,))
+            AND {LIVE} AND status IN ('submitted','under_review','awaiting_resident_response', 'in_progress') FOR UPDATE""",(complaint_id,))
         old=cur.fetchone()
         if not old:
             raise HTTPException(404,'Active complaint not found.')

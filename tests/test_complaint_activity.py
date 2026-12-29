@@ -47,6 +47,9 @@ def phase6_database():
         conn.execute((MIGRATION.parent / "phase3_privacy_reporting.sql").read_text(encoding="utf8"))
         conn.execute((MIGRATION.parent / "phase4_governance.sql").read_text(encoding="utf8"))
         conn.execute((MIGRATION.parent / "phase5_department_routing.sql").read_text(encoding="utf8"))
+        conn.execute((MIGRATION.parent / "phase5_gmail_compose.sql").read_text(encoding="utf8"))
+        for migration in ("communication_migration.sql", "notifications_migration.sql", "resident_feedback_migration.sql"):
+            conn.execute((MIGRATION.parent / migration).read_text(encoding="utf8"))
     return connect
 
 
@@ -59,8 +62,8 @@ def apply_migration(connect):
 @pytest.fixture
 def cases(phase6_database, monkeypatch):
     connect = phase6_database
-    from backend import admin_routes, auth_routes, ai_routes, officer_workspace, referrals
-    for module in (auth, complaint_activity, main, admin_routes, auth_routes, ai_routes, officer_workspace, referrals):
+    from backend import admin_routes, auth_routes, ai_routes, officer_workspace, referrals, complaint_messages, notifications, resident_feedback
+    for module in (auth, complaint_activity, main, admin_routes, auth_routes, ai_routes, officer_workspace, referrals, complaint_messages, notifications, resident_feedback):
         monkeypatch.setattr(module, 'get_connection', connect)
 
     users = {
@@ -510,3 +513,41 @@ def test_phase5_department_assignment_and_transfer(cases):
     assert transferred['department_code'] is None and not transferred['council_confirmed']
     assert client.patch(endpoint,headers=state,json=data).status_code==409
     assert 'state_transferred' in client.get(f'/api/review/{cid}/history',headers=mbsp).text
+
+
+def test_communication_feedback_notification_scope(cases):
+    from backend import notifications
+    from psycopg.rows import dict_row
+    client, path, headers, users, connect = cases
+    cid = path.rsplit('/', 1)[-1]
+    mainland, state = uuid4(), uuid4()
+    with connect() as db:
+        for uid, scope in ((mainland, 'MBSP'), (state, 'STATE')):
+            db.execute("""INSERT INTO users(user_id,full_name,email,password_hash,role,is_active,government_scope)
+                VALUES (%s,'Security fixture',%s,'unused','officer',TRUE,%s)""", (uid, f'{uid}@example.test', scope))
+        db.execute("UPDATE complaints SET reporting_mode='identity_protected', status='resolved' WHERE complaint_id=%s", (cid,))
+        db.execute("INSERT INTO complaint_messages(complaint_id,sender_id,message_text) VALUES (%s,%s,'Follow-up')", (cid, users['owner']['user_id']))
+        db.execute("INSERT INTO resident_feedback(complaint_id,resident_id,rating) VALUES (%s,%s,4)", (cid, users['owner']['user_id']))
+        with db.cursor(row_factory=dict_row) as cur:
+            notifications.notify_active_officers(cur, cid, 'new_complaint', 'Scope test', 'Review')
+        recipients = {r[0] for r in db.execute('SELECT user_id FROM notifications WHERE complaint_id=%s', (cid,))}
+        assert users['officer']['user_id'] in recipients
+        assert mainland not in recipients and state not in recipients
+    def token(uid):
+        return {'Authorization': 'Bearer ' + auth.create_access_token({'user_id': uid})}
+    feedback = f'/api/officer/feedback/{cid}'
+    for account in (token(mainland), token(state)):
+        assert client.get(path+'/messages', headers=account).status_code in (403,404)
+        assert client.get(feedback, headers=account).status_code in (403,404)
+    assert client.get(path+'/messages', headers=headers['other']).status_code == 404
+    response = client.get(feedback, headers=headers['officer'])
+    assert response.status_code == 200
+    assert response.json()['resident_id'] is None
+    response = client.get(path+'/messages', headers=headers['officer'])
+    assert response.status_code == 200
+    assert str(users['owner']['user_id']) not in response.text
+    with connect() as db:
+        db.execute("UPDATE complaints SET council='MBSP' WHERE complaint_id=%s", (cid,))
+    response = client.get('/api/notifications/', headers=headers['officer'])
+    assert response.status_code == 200
+    assert all(str(n['complaint_id']) != cid for n in response.json()['notifications'])

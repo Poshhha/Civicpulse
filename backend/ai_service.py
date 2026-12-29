@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 LOCK = RLock()
 LIVE = {'resident_submission', 'municipal_record'}
 ANALYSABLE = LIVE | {'synthetic'}
-ACTIVE = {'submitted', 'under_review', 'in_progress'}
+ACTIVE = {'submitted', 'under_review', 'awaiting_resident_response', 'in_progress'}
 GENERIC_PLACEHOLDER_TITLES = {'photo report', 'report', 'issue', 'complaint', 'untitled', 'no title'}
 
 
@@ -61,7 +61,18 @@ def photo_analysis(row):
     title = row.get('title') or ''
     usable_title = '' if title.strip().casefold() in GENERIC_PLACEHOLDER_TITLES else title.strip()
     result = None
-    if row.get('image_path'):
+    if row.get('supplemental_image_path'):
+        from backend.complaint_messages import read_message_photo
+        from fastapi import HTTPException
+        try:
+            data, media = read_message_photo(row['supplemental_image_path'])
+            with TemporaryDirectory() as folder:
+                path = Path(folder) / ('photo' + {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'}[media])
+                path.write_bytes(data)
+                result = analyse_complaint(image_path=str(path), description=description, title=title, include_embedding=False)
+        except (HTTPException, OSError, ValueError):
+            logger.warning('Follow-up photo unavailable; falling back to original evidence.')
+    if result is None and row.get('image_path'):
         from fastapi import HTTPException
         try:
             data, media = read_photo(UUID(str(row['complaint_id'])), row['image_path'])
@@ -76,7 +87,7 @@ def photo_analysis(row):
         if not description.strip() and not usable_title:
             return {'status': 'insufficient_evidence', 'reason': 'No usable photo or description.'}
         result = analyse_complaint(description=description, title=title, include_embedding=False)
-        if row.get('image_path'):
+        if row.get('image_path') or row.get('supplemental_image_path'):
             result['review_required'] = True
             result['review_reasons'].append('Photograph unavailable. Only text was assessed.')
     result.pop('text_embedding', None)

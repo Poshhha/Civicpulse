@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
+import NotificationBell from './NotificationBell';
 import ThemeSwitcher from '../ui/ThemeSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
@@ -169,6 +170,7 @@ export default function PortalShell({
                 <span>{refreshing ? t('common.refreshing') : t('common.refresh')}</span>
               </button>
             )}
+            {['resident', 'officer'].includes(user?.role) && <NotificationBell key={user.user_id} />}
             <ThemeSwitcher />
             <LanguageSwitcher />
           </div>

@@ -69,6 +69,7 @@ const en = {
   statuses: {
     submitted: 'Submitted',
     under_review: 'Under Review',
+    awaiting_resident_response: 'Awaiting Resident Response',
     in_progress: 'In Progress',
     resolved: 'Resolved',
     rejected: 'Rejected',

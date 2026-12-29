@@ -1,3 +1,5 @@
+import ComplaintCommunication from '../../components/complaints/ComplaintCommunication';
+import OfficerResidentFeedback from '../../components/complaints/OfficerResidentFeedback';
 import { Findings, Review, downloadReport } from './Investigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
@@ -439,6 +441,19 @@ function OfficerComplaintDetail({ complaintId }) {
           await refreshWorkspace();
         }}/>}
 
+      {record.data_origin !== 'synthetic' && record.reporting_mode !== 'anonymous' && !record.is_anonymous && (
+        <>
+          <ComplaintCommunication key={record.complaint_id} complaintId={record.complaint_id} role="officer"
+            onMessageSent={async () => {
+              const updated = await fetchComplaint(record.complaint_id);
+              setRecord(updated);
+              setSelectedStatus(updated.status);
+              setHistoryRevision(v => v + 1);
+              await refreshWorkspace();
+            }} />
+          <OfficerResidentFeedback complaintId={record.complaint_id} />
+        </>
+      )}
       <div className="cp-grid-2" style={{ alignItems: 'start' }}>
         <InvestigationNotes complaintId={record.complaint_id} />
         <ComplaintStatusTimeline complaintId={record.complaint_id} currentStatus={record.status} revision={historyRevision} />

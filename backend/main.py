@@ -93,6 +93,13 @@ app.include_router(complaint_activity_router)
 
 from backend.officer_workspace import router as workspace_router
 app.include_router(workspace_router)
+from backend.complaint_messages import router as complaint_messages_router
+from backend.notifications import router as notifications_router, notify_active_officers, notify_complaint_owner
+from backend.resident_feedback import router as resident_feedback_router, officer_router as officer_feedback_router
+app.include_router(complaint_messages_router)
+app.include_router(notifications_router)
+app.include_router(resident_feedback_router)
+app.include_router(officer_feedback_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -129,6 +136,7 @@ Council = Literal["MBPP", "MBSP"]
 ComplaintStatus = Literal[
     "submitted",
     "under_review",
+    "awaiting_resident_response",
     "in_progress",
     "resolved",
     "rejected"
@@ -556,6 +564,8 @@ async def create_complaint(
                 )
 
                 new_complaint = cursor.fetchone()
+                notify_complaint_owner(cursor, complaint_id, 'new_complaint', 'Complaint submitted', 'Your complaint has been submitted.')
+                notify_active_officers(cursor, complaint_id, 'new_complaint', 'New complaint received', 'A complaint requires review.')
 
         logger.info("Resident complaint submitted.")
 
@@ -649,6 +659,9 @@ def update_complaint_status(
                             (uuid4(), complaint_id, current['status'], updated_complaint['status'],
                              current_user['user_id'], updated_complaint['updated_at']),
                         )
+
+                if changed:
+                    notify_complaint_owner(cursor, complaint_id, 'status_update', 'Complaint status updated', 'Your complaint status is now ' + update.status.replace('_', ' ') + '.')
 
         return {
             "message": "Complaint status updated successfully." if changed else "Complaint status is unchanged.",
@@ -778,6 +791,7 @@ async def create_anonymous_complaint(
                     ),
                 )
                 created = cursor.fetchone()
+                notify_active_officers(cursor, complaint_id, 'new_complaint', 'New complaint received', 'A complaint requires review.')
     except HTTPException:
         if saved_image is not None and saved_image.exists():
             saved_image.unlink(missing_ok=True)

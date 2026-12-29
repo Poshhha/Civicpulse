@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { Upload, Trash2, CheckCircle2 } from 'lucide-react';
+import { Upload, Trash2, CheckCircle2, Camera, Images } from 'lucide-react';
 import LocationPicker from '../../components/maps/LocationPicker';
 import { Card, Alert } from '../../components/ui/Card';
 import { submitComplaint } from '../../api';
@@ -17,6 +17,13 @@ export default function ReportIssuePage() {
   const { notify } = useToast();
   const navigate = useNavigate();
 
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  function clearPhoto() {
+    setPhoto(null);
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    if (galleryInputRef.current) galleryInputRef.current.value = '';
+  }
   const [form, setForm] = useState({ title: '', consent: false, description: '' });
   const [mode, setMode] = useState('normal');
   const [photo, setPhoto] = useState(null);
@@ -99,10 +106,8 @@ export default function ReportIssuePage() {
       notify(`${t('resident.submitSuccess')} ${id}`, 'success');
 
       setForm({ title: '', consent: false, description: '' });
-      setPhoto(null);
+      clearPhoto();
       setLocation(null);
-      const input = document.getElementById('cp-photo-input');
-      if (input) input.value = '';
 
       await refresh();
       if (id) {
@@ -198,13 +203,12 @@ export default function ReportIssuePage() {
                 <Upload size={18} style={{ color: 'var(--accent-cyan)' }} />
                 <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('resident.photoChoose')}</span>
               </div>
-              <input
-                id="cp-photo-input"
-                type="file"
-                accept=".jpg,.jpeg,.png,.webp"
-                onChange={handlePhotoChange}
-                style={{ fontSize: 13 }}
-              />
+              <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+                <input ref={cameraInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handlePhotoChange} hidden />
+                <input id="cp-photo-input" ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} hidden />
+                <button type="button" className="cp-btn cp-btn-secondary" onClick={() => cameraInputRef.current?.click()}><Camera size={16}/>{lang === 'ms' ? 'Kamera' : 'Camera'}</button>
+                <button type="button" className="cp-btn cp-btn-secondary" onClick={() => galleryInputRef.current?.click()}><Images size={16}/>{lang === 'ms' ? 'Galeri' : 'Gallery'}</button>
+              </div>
             </div>
 
             {photoPreview && (
@@ -226,11 +230,7 @@ export default function ReportIssuePage() {
                 <button
                   type="button"
                   className="cp-btn cp-btn-danger cp-btn-sm"
-                  onClick={() => {
-                    setPhoto(null);
-                    const input = document.getElementById('cp-photo-input');
-                    if (input) input.value = '';
-                  }}
+                  onClick={clearPhoto}
                 >
                   <Trash2 size={14} />
                   <span>{t('resident.removePhoto')}</span>

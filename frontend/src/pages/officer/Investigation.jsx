@@ -105,7 +105,7 @@ export function Review({record, aiData = null, fresh, onChange}) {
   }
   const confirmed=record.category_state==='confirmed' && record.council_confirmed && Boolean(record.department_code) && routing?.departments.some(d=>d.code===record.department_code && d.active);
   const changed=category!==record.category || council!==record.council || department!==(record.department_code || '');
-  const active=['submitted','under_review','in_progress'].includes(record.status);
+  const active=['submitted','under_review','awaiting_resident_response','in_progress'].includes(record.status);
   return <Card title={t('nav.referrals')}>
     <div className="cp-stack-md review">
       {error && <Alert variant="error">{error}</Alert>}

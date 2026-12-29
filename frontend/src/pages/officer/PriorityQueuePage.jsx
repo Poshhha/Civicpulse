@@ -99,6 +99,7 @@ export default function PriorityQueuePage() {
               <option value="all">{t('common.all')}</option>
               <option value="submitted">{t('statuses.submitted')}</option>
               <option value="under_review">{t('statuses.under_review')}</option>
+              <option value="awaiting_resident_response">{t('statuses.awaiting_resident_response')}</option>
               <option value="in_progress">{t('statuses.in_progress')}</option>
             </select>
           </div>

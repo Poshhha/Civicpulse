@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIVE = "data_origin IN ('resident_submission','municipal_record')"
 OFFICER_ANALYSABLE = "data_origin IN ('resident_submission','municipal_record','synthetic')"
 NO_CACHE = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
-ACTIVE = {'submitted', 'under_review', 'in_progress'}
+ACTIVE = {'submitted', 'under_review', 'awaiting_resident_response', 'in_progress'}
 
 
 # Reuse one policy for detail, queue, overview, analytics and export. Use the
@@ -54,7 +54,7 @@ CONTEXT_CHANGED = f"""(
           )) <= 250
     )
 )"""
-EXPIRED = """(c.status IN ('submitted','under_review','in_progress')
+EXPIRED = """(c.status IN ('submitted','under_review','awaiting_resident_response', 'in_progress')
               AND s.saved_at <= CURRENT_TIMESTAMP - interval '24 hours')"""
 STALE = f"""(s.record_updated_at <> c.updated_at OR {EXPIRED} OR {CONTEXT_CHANGED})"""
 
@@ -179,7 +179,7 @@ def priority_queue(response: Response, current_user: dict = Depends(officer)):
                 s.record_updated_at FROM public.complaint_ai_snapshots s
                 JOIN public.complaints c ON c.complaint_id=s.complaint_id
                 WHERE c.data_origin IN ('resident_submission','municipal_record') AND c.council=%s
-                AND c.status IN ('submitted','under_review','in_progress')
+                AND c.status IN ('submitted','under_review','awaiting_resident_response', 'in_progress')
                 AND NOT {STALE} AND s.priority_score IS NOT NULL
                 ORDER BY s.priority_score DESC, s.saved_at DESC''', (officer_scope(current_user),))
             return cur.fetchall()
