@@ -4,11 +4,15 @@ from pathlib import Path
 from complaint_intelligence.root_cause import rank_hypotheses,SemanticSimilarity,LexicalSimilarity
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('cases',type=Path); p.add_argument('--semantic',action='store_true'); args=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument('cases',type=Path); p.add_argument('--semantic',action='store_true'); p.add_argument('--multilingual',action='store_true',help='Use the live officer similarity model'); args=p.parse_args()
     cases=json.loads(args.cases.read_text(encoding='utf-8')); reviewed=[c for c in cases if c.get('reviewed_ids') is not None]
     if not reviewed:
         print('No independently reviewed cases. Metrics not calculated.'); return
-    model=SemanticSimilarity() if args.semantic else LexicalSimilarity()
+    if args.multilingual:
+        from backend.ai_service import get_root_similarity
+        model = get_root_similarity()
+    else:
+        model = SemanticSimilarity() if args.semantic else LexicalSimilarity()
     top1=top3=known=unknown=abstain=0
     for c in reviewed:
         x={'complaint_id':c['case_id'],'category':c.get('category'),'description':c.get('description'),'data_origin':'synthetic','image_analysis':{'observations':[{'label':l,'state':'present','score':.9,'source':'simulation'} for l in c.get('labels',[])]}}

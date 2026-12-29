@@ -4,7 +4,7 @@ import { Network, Table2, ExternalLink } from 'lucide-react';
 import { Card, Alert, EmptyState } from '../ui/Card';
 import { CategoryBadge } from '../ui/Badge';
 import { useI18n } from '../../i18n';
-import { formatNumber, formatScore } from '../../utils/formatters';
+import { formatDateTime, formatNumber, formatScore } from '../../utils/formatters';
 
 function RelationshipGraph({ record, matches, titleMap, formatCategory, t }) {
   const width = 620;
@@ -106,7 +106,7 @@ function RelationshipGraph({ record, matches, titleMap, formatCategory, t }) {
 }
 
 export default function PatternFinderPanel({ data, record, complaintLookup = {} }) {
-  const { t, formatCategory, formatAiStatus } = useI18n();
+  const { t, lang, formatCategory, formatAiStatus } = useI18n();
   const [view, setView] = useState('graph');
 
   if (!data) {
@@ -130,7 +130,7 @@ export default function PatternFinderPanel({ data, record, complaintLookup = {} 
                 count: matches.length,
                 threshold: typeof data.threshold === 'number' ? data.threshold.toFixed(4) : t('common.notAvailable'),
               })
-            : t('ai.noRelated')
+            : formatAiStatus(data.status)
         }
         action={
           matches.length > 0 && (
@@ -171,7 +171,7 @@ export default function PatternFinderPanel({ data, record, complaintLookup = {} 
           )}
 
           {matches.length === 0 ? (
-            <EmptyState title={t('ai.noRelated')} icon={Network} />
+            data.reason ? null : <EmptyState title={t('ai.noRelated')} icon={Network} />
           ) : (
             <>
               {view === 'graph' && (
@@ -207,14 +207,16 @@ export default function PatternFinderPanel({ data, record, complaintLookup = {} 
                           <td>
                             <div style={{ fontWeight: 600 }}>{linked?.title || formatCategory(m.complaint?.category)}</div>
                             <div style={{ fontSize: 12, color: 'var(--text-secondary)', maxWidth: 320 }}>
-                              {m.complaint?.description}
+                              <Link to={`/officer/complaints/${cid}?module=pattern`}>{formatDateTime(m.complaint?.created_at, lang)}</Link>
+                              <p>{m.complaint?.description}</p>
                             </div>
                             {Array.isArray(m.explanation) && m.explanation.length > 0 && (
+                              <details><summary>{t('ai.matchingScore')}</summary>
                               <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 11.5, color: 'var(--text-muted)' }}>
                                 {m.explanation.map((ex, i) => (
                                   <li key={i}>{ex}</li>
                                 ))}
-                              </ul>
+                              </ul></details>
                             )}
                           </td>
                           <td>
@@ -226,7 +228,7 @@ export default function PatternFinderPanel({ data, record, complaintLookup = {} 
                           <td>
                             {cid ? (
                               <Link
-                                to={`/officer/complaints/${cid}`}
+                                to={`/officer/complaints/${cid}?module=pattern`}
                                 className="cp-btn cp-btn-secondary cp-btn-sm"
                                 style={{ textDecoration: 'none' }}
                               >

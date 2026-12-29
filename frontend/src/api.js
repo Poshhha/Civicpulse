@@ -24,7 +24,7 @@ function clearExpiredSession(response, token) {
   if (response.status === 401 && token && getToken() === token) logout();
 }
 
-async function apiRequest(endpoint, options = {}, authenticated = true) {
+export async function apiRequest(endpoint, options = {}, authenticated = true) {
   const headers = {
     ...(options.headers || {}),
   };
@@ -40,10 +40,12 @@ async function apiRequest(endpoint, options = {}, authenticated = true) {
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
+    cache: 'no-store',
     body,
     headers,
   });
 
+  if (response.ok && endpoint.endsWith('.pdf')) return response.blob();
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {
@@ -231,3 +233,161 @@ export async function exportComplaintsCsv(params = {}, signal) {
   }
   return response.blob();
 }
+
+
+// PHASE 3: ANONYMOUS GUEST REPORTING & STATUS TRACKING
+export async function submitAnonymousComplaint(formData) {
+  return apiRequest(
+    '/api/complaints/anonymous',
+    {
+      method: 'POST',
+      body: formData,
+    },
+    false
+  );
+}
+
+export async function lookupAnonymousComplaint(trackingToken, referenceCode) {
+  return apiRequest(
+    '/api/complaints/anonymous/lookup',
+    {
+      method: 'POST',
+      body: { tracking_token: trackingToken, reference_code: referenceCode },
+    },
+    false
+  );
+}
+
+export async function fetchAnonymousPhoto(trackingToken, referenceCode) {
+  const response = await fetch(`${API_BASE_URL}/api/complaints/anonymous/photo`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tracking_token:trackingToken, reference_code:referenceCode}), cache:'no-store'});
+  if (!response.ok) throw new Error('Photo unavailable');
+  return response.blob();
+}
+
+export async function fetchResidentFeedback(complaintId, signal) {
+  return apiRequest(
+    `/api/resident/feedback/${encodeURIComponent(complaintId)}`,
+    { signal, cache: 'no-store' }
+  );
+}
+
+export async function submitResidentFeedback(
+  complaintId,
+  { rating, feedbackText = '' }
+) {
+  return apiRequest(
+    `/api/resident/feedback/${encodeURIComponent(complaintId)}`,
+    {
+      method: 'POST',
+      body: {
+        rating,
+        feedback_text: feedbackText.trim() || null,
+      },
+    }
+  );
+}
+
+// OFFICER: READ RESIDENT FEEDBACK
+export async function fetchOfficerFeedback(complaintId, signal) {
+  return apiRequest(
+    `/api/officer/feedback/${encodeURIComponent(complaintId)}`,
+    { signal, cache: 'no-store' }
+  );
+}
+
+// COMPLAINT COMMUNICATION
+export async function fetchComplaintMessages(complaintId, signal) {
+  return apiRequest(
+    `/api/complaints/${encodeURIComponent(complaintId)}/messages`,
+    { signal, cache: 'no-store' }
+  );
+}
+
+export async function sendComplaintMessage(
+  complaintId,
+  { messageText = '', messageType = 'general', attachment = null } = {}
+) {
+  const formData = new FormData();
+
+  if (messageText.trim()) {
+    formData.append('message_text', messageText.trim());
+  }
+
+  formData.append('message_type', messageType);
+
+  if (attachment) {
+    formData.append('attachment', attachment);
+  }
+
+  return apiRequest(
+    `/api/complaints/${encodeURIComponent(complaintId)}/messages`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+}
+
+export async function fetchComplaintMessageAttachment(
+  complaintId,
+  messageId,
+  signal
+) {
+  const token = getToken();
+
+  if (!token) {
+    throw new Error('Authentication required to view this attachment.');
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/complaints/${encodeURIComponent(complaintId)}/messages/${encodeURIComponent(messageId)}/attachment`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+      cache: 'no-store',
+    }
+  );
+
+  if (!response.ok) {
+    clearExpiredSession(response, token);
+    const body = await response.json().catch(() => ({}));
+    throw new Error(
+      body.detail || `Attachment request failed (${response.status}).`
+    );
+  }
+
+  return response.blob();
+}
+
+// IN-APP NOTIFICATIONS
+export async function fetchNotifications(limit = 50, signal) {
+  return apiRequest(
+    `/api/notifications/?limit=${encodeURIComponent(limit)}`,
+    { signal, cache: 'no-store' }
+  );
+}
+
+export async function fetchUnreadNotificationCount(signal) {
+  return apiRequest(
+    '/api/notifications/unread-count',
+    { signal, cache: 'no-store' }
+  );
+}
+
+export async function markNotificationRead(notificationId) {
+  return apiRequest(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    {
+      method: 'PATCH',
+      cache: 'no-store',
+    }
+  );
+}
+
+export async function markAllNotificationsRead() {
+  return apiRequest('/api/notifications/read-all', {
+    method: 'POST',
+    cache: 'no-store',
+  });
+}
+

@@ -56,13 +56,13 @@ export function I18nProvider({ children }) {
     const label = t(key);
     return label === key ? String(value).replaceAll('_', ' ') : label;
   }, [t]);
-  const formatCategory = useCallback((value) => formatCode('categories', value), [formatCode]);
+  const formatCategory = useCallback((value) => value ? formatCode('categories', value) : lang === 'ms' ? 'Perlu semakan' : 'Needs review', [formatCode, lang]);
   const formatStatus = useCallback((value) => formatCode('statuses', value), [formatCode]);
   const formatAiStatus = useCallback((value) => formatCode('ai.statuses', value), [formatCode]);
   const formatRegion = useCallback((reg) => {
     const key = String(reg || '').toLowerCase();
     if (key === 'island' || key === 'mainland') return t(`regions.${key}`);
-    return reg || t('regions.unknown');
+    return t('regions.unknown');
   }, [t]);
   const formatPriority = useCallback((lvl) => {
     const key = String(lvl || '').toLowerCase();

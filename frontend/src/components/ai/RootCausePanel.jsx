@@ -6,6 +6,8 @@ import { useI18n } from '../../i18n';
 import { formatScore } from '../../utils/formatters';
 
 function EvidenceItems({ items }) {
+  if (typeof items === 'string') items = [items];
+  const { t, formatCategory } = useI18n();
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
     <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)', display: 'grid', gap: 4 }}>
@@ -14,25 +16,25 @@ function EvidenceItems({ items }) {
         if (item.type === 'visual') {
           return (
             <li key={idx}>
-              Visual cue: <strong>{String(item.label).replaceAll('_', ' ')}</strong> ({item.model_score})
+              {t('ai.visualCue')} <strong>{String(item.label).replaceAll('_', ' ')}</strong> ({item.model_score})
             </li>
           );
         }
         if (item.type === 'text_similarity') {
           return (
             <li key={idx}>
-              Text match ({item.similarity}): &ldquo;{item.resident_excerpt}&rdquo; &harr; &ldquo;{item.matched_cue}&rdquo;
+              {t('ai.textMatch')} ({item.similarity}): &ldquo;{item.resident_excerpt}&rdquo; &harr; &ldquo;{item.matched_cue}&rdquo;
             </li>
           );
         }
         if (item.type === 'nearby_category') {
           return (
             <li key={idx}>
-              Nearby {String(item.category).replaceAll('_', ' ')} report (weight {item.context_weight})
+              {t('ai.nearbySignal')} {formatCategory(item.category)} ({item.context_weight})
             </li>
           );
         }
-        return <li key={idx}>{JSON.stringify(item)}</li>;
+        return <li key={idx}>{item.observation || item.complaint_id || t('common.notAvailable')}</li>;
       })}
     </ul>
   );
@@ -66,6 +68,14 @@ export default function RootCausePanel({ data }) {
             )}
           </div>
 
+          {data.reason && <Alert variant="warning">{data.reason}</Alert>}
+          {data.additional_candidates_for_review?.map(candidate => (
+            <details key={candidate.scenario_id} className="cp-card-elevated">
+              <summary>{t('ai.contradictions')} - {candidate.root_cause}</summary>
+              <EvidenceItems items={candidate.contradicting_evidence} />
+              <EvidenceItems items={candidate.weakening_evidence} />
+            </details>
+          ))}
           {warnings.length > 0 && (
             <Alert variant="warning">
               <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -76,7 +86,7 @@ export default function RootCausePanel({ data }) {
             </Alert>
           )}
 
-          {hypotheses.length === 0 ? (
+          {data.status === 'unavailable' ? null : hypotheses.length === 0 ? (
             <EmptyState title={t('ai.noHypotheses')} description={data.next_step} icon={SearchCheck} />
           ) : (
             <div className="cp-stack-sm">
@@ -139,6 +149,10 @@ export default function RootCausePanel({ data }) {
                               {t('ai.supportingEvidence')}
                             </h4>
                             <EvidenceItems items={h.supporting_evidence} />
+                            <h4>{t('ai.contradictions')}</h4>
+                            {h.contradicting_evidence?.length || h.weakening_evidence?.length
+                              ? <EvidenceItems items={[...(h.contradicting_evidence || []), ...(h.weakening_evidence || [])]} />
+                              : <p className="cp-help">{t('ai.noneRecorded')}</p>}
                           </div>
                           <div>
                             <h4 style={{ fontSize: 12.5, color: 'var(--color-warning)', marginBottom: 6 }}>
@@ -187,7 +201,7 @@ export default function RootCausePanel({ data }) {
             </div>
           )}
 
-          {data.next_step && <Alert variant="info">{data.next_step}</Alert>}
+          {hypotheses.length > 0 && data.next_step && <Alert variant="info">{data.next_step}</Alert>}
         </div>
       </Card>
     </div>

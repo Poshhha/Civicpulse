@@ -17,7 +17,7 @@ const ATTENTION_COLORS = {
 };
 
 export default function CivicRiskRadarPage() {
-  const { records, complaintLookup } = useOutletContext();
+  const { records, complaintLookup, refresh } = useOutletContext();
   const { t, lang, formatCategory, formatRegion, formatStatus } = useI18n();
 
   const [windowDays, setWindowDays] = useState(30);
@@ -61,33 +61,37 @@ export default function CivicRiskRadarPage() {
     return list.filter((h) => {
       if (regionFilter !== 'all' && h.region !== regionFilter) return false;
       if (attentionFilter !== 'all' && h.attention_level !== attentionFilter) return false;
-      if (categoryFilter !== 'all' && !(h.category_counts && h.category_counts[categoryFilter] > 0)) {
-        return false;
-      }
-      if (statusFilter !== 'all') {
-        const hasStatus = (h.complaint_ids || []).some(
-          (id) => complaintLookup[id]?.status === statusFilter
-        );
-        if (!hasStatus) return false;
+      if (categoryFilter !== 'all' || statusFilter !== 'all') {
+        return h.complaint_ids.some((id) => {
+          const member = complaintLookup[id];
+          return member && (categoryFilter === 'all' || member.category === categoryFilter)
+            && (statusFilter === 'all' || member.status === statusFilter);
+        });
       }
       return true;
     });
   }, [radarData, regionFilter, attentionFilter, categoryFilter, statusFilter, complaintLookup]);
 
+  useEffect(() => {
+    if (selectedHotspot && !displayedHotspots.includes(selectedHotspot)) setSelectedHotspot(null);
+  }, [displayedHotspots, selectedHotspot]);
+
   const displayedComplaints = useMemo(() => {
     if (!radarData) return [];
     const start = Date.parse(radarData.window_start);
     const end = Date.parse(radarData.as_of);
+    const members = new Set(displayedHotspots.flatMap(h => h.complaint_ids));
     return records.filter((r) => {
+      if (attentionFilter !== 'all' && !members.has(r.complaint_id)) return false;
       if (r.latitude == null || r.longitude == null || r.status === 'rejected') return false;
       const created = Date.parse(r.created_at);
       if (!(created >= start && created <= end)) return false;
-      if (regionFilter !== 'all' && r.region !== regionFilter) return false;
+      if (regionFilter !== 'all' && (r.region || 'unknown') !== regionFilter) return false;
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       return true;
     });
-  }, [records, radarData, regionFilter, categoryFilter, statusFilter]);
+  }, [records, radarData, regionFilter, categoryFilter, statusFilter, displayedHotspots, attentionFilter]);
 
   useEffect(() => {
     if (!mapContainerRef.current) return undefined;
@@ -101,7 +105,10 @@ export default function CivicRiskRadarPage() {
 
     layerGroupRef.current = L.layerGroup().addTo(map);
 
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(mapContainerRef.current);
     return () => {
+      observer.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -149,6 +156,7 @@ export default function CivicRiskRadarPage() {
 
       if (showRadii) {
         L.circle(center, {
+          interactive: false,
           radius: radarData.eps_m,
           color,
           fillColor: color,
@@ -194,7 +202,7 @@ export default function CivicRiskRadarPage() {
               type="button"
               className="cp-btn cp-btn-primary cp-btn-sm"
               disabled={loading}
-              onClick={() => setScan((current) => current + 1)}
+              onClick={() => { refresh(true); setScan((current) => current + 1); }}
             >
               <RefreshCw size={14} />
               <span>{t('officer.radarRescan')}</span>
@@ -221,6 +229,7 @@ export default function CivicRiskRadarPage() {
               <option value="all">{t('common.all')}</option>
               <option value="island">{t('regions.island')}</option>
               <option value="mainland">{t('regions.mainland')}</option>
+              <option value="unknown">{t('regions.unknown')}</option>
             </select>
           </div>
           <div className="cp-field">
@@ -270,7 +279,7 @@ export default function CivicRiskRadarPage() {
       </div>
 
       {/* Full-Width Map + Optional Selected Hotspot Drawer */}
-      <div style={{ display: 'grid', gridTemplateColumns: selectedHotspot ? 'minmax(0, 2fr) minmax(290px, 1fr)' : '1fr', gap: 18, alignItems: 'start' }}>
+      <div className="cp-radar-grid" style={{ display: 'grid', gridTemplateColumns: selectedHotspot ? 'minmax(0, 2fr) minmax(290px, 1fr)' : '1fr', gap: 18, alignItems: 'start' }}>
         <Card>
           <div
             ref={mapContainerRef}
@@ -360,7 +369,7 @@ export default function CivicRiskRadarPage() {
 
       {/* Hotspot List */}
       <Card title={t('officer.radarDetected')} subtitle={radarData?.as_of ? t('common.asOf', { date: formatDateTime(radarData.as_of, lang) }) : undefined}>
-        {loading ? (
+        {error ? null : loading ? (
           <Skeleton height={120} />
         ) : displayedHotspots.length === 0 ? (
           <EmptyState title={t('officer.radarNoHotspots')} icon={Radar} />

@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from backend.database import get_connection
+from backend.governance import effective_user, officer_scope
 
 
 # --------------------------------------------------
@@ -124,6 +125,7 @@ def get_current_user(
                         full_name,
                         email,
                         role,
+                        government_scope,
                         is_active,
                         created_at
                     FROM public.users
@@ -137,6 +139,9 @@ def get_current_user(
         if user is None or not user["is_active"]:
             raise authentication_error
 
+        user = effective_user(user)
+        if user["role"] == "officer":
+            officer_scope(user)
         return user
 
     except HTTPException:
@@ -162,12 +167,16 @@ def require_role(*allowed_roles: str):
         current_user: dict = Depends(get_current_user)
     ):
 
-        if current_user["role"] not in allowed_roles:
+        if current_user["role"] not in allowed_roles or (
+            current_user["role"] == "state_admin" and current_user.get("government_scope") != "STATE"
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to access this resource."
             )
 
+        if current_user["role"] == "officer":
+            officer_scope(current_user)
         return current_user
 
     return role_checker

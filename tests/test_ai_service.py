@@ -45,3 +45,32 @@ def test_radar_live_only():
     rows = [row() for _ in range(3)] + [row(data_origin='synthetic') for _ in range(3)]
     r = svc.radar(rows, as_of=NOW)
     assert r['eligible_reports'] == 3 and r['hotspot_count'] == 1
+
+
+def test_missing_location_and_no_description(monkeypatch):
+    monkeypatch.setattr(svc, 'get_root_similarity', lambda: None)
+    result = svc.analyse(row(description='', latitude=None, longitude=None), [], live_at=NOW)
+    assert result['photo_identifier']['status'] == 'insufficient_evidence'
+    assert result['comeback_detector']['recurrence_status'] == 'insufficient_evidence'
+    assert result['root_cause']['hypotheses'] == []
+
+
+def test_live_candidates_do_not_leak_into_recurrence(monkeypatch):
+    prior = row(created_at=NOW-timedelta(hours=1))
+    later = row(created_at=NOW+timedelta(hours=1))
+    future = row(created_at=NOW+timedelta(days=2))
+    seen = {}
+    def pattern(current, candidates, *, live_at):
+        seen['pattern'] = [item['complaint_id'] for item in candidates]
+        return {}
+    def comeback(current, candidates):
+        seen['history'] = [item['complaint_id'] for item in candidates]
+        return {}
+    monkeypatch.setattr(svc, 'get_root_similarity', lambda: None)
+    monkeypatch.setattr(svc, 'photo_analysis', lambda _: {})
+    monkeypatch.setattr(svc, 'find_related_complaints', pattern)
+    monkeypatch.setattr(svc, 'detect_recurrence', comeback)
+    svc.analyse(row(), [prior, later, future, None, row(complaint_id=None), row(created_at=None),
+                        row(status='rejected'), row(data_origin='synthetic')], live_at=NOW+timedelta(days=1))
+    assert seen == {'history': [str(prior['complaint_id'])],
+                    'pattern': [str(prior['complaint_id']), str(later['complaint_id'])]}

@@ -16,15 +16,40 @@ CATEGORIES = {
 
 def build_evidence_payload(result):
 
+
+    # Experimental V5 observations must never influence
+    # automatic root-cause hypotheses.
+    image_prediction = result.get("image_prediction") or {}
+
+    if image_prediction.get("model_version") == "v5":
+        return None
+
     image = result.get("image_prediction")
 
     if not image or result.get("image_out_of_scope"):
+        return None
+
+    is_v5 = image.get("model_version") == "v5"
+
+    if is_v5:
+
+        if (
+            not image.get("scope_accepted")
+            or image.get("image_status") != "review_required"
+            or not result.get("visual_evidence")
+        ):
+            return None
+
+    elif image["matching_score"] < 0.60:
+
         return None
 
     category_predictions = []
 
     for category, score in image["category_scores"].items():
 
+        if category not in CATEGORIES or not isfinite(score) or not 0 <= score <= 1:
+            raise ValueError("Invalid image category score")
         category_predictions.append({
             "category": category,
             "score": float(score)
@@ -40,6 +65,10 @@ def build_evidence_payload(result):
         "model": MODEL_NAME,
         "score_type": (
             "uncalibrated pairwise CLIP matching score"
+        ),
+        "category_score_type": image.get(
+            "score_type",
+            "uncalibrated_model_score"
         ),
         "category_predictions": category_predictions,
         "observations": result.get(
@@ -107,7 +136,13 @@ def validate_output(result):
                 "Embedding is not normalized"
             )
 
+    if result["visual_evidence"]:
+        from .visual_evidence import CATEGORY_EVIDENCE, EVIDENCE_PROMPTS
+        image = result.get("image_prediction") or {}
+        allowed = set(CATEGORY_EVIDENCE.get(image.get("category"), ())) & EVIDENCE_PROMPTS.keys()
     for observation in result["visual_evidence"]:
+        if observation.get("label") not in allowed or observation.get("source") != "clip_zero_shot":
+            raise ValueError("Unsupported AI observation")
 
         score = observation["score"]
 
@@ -128,6 +163,134 @@ def validate_output(result):
         if result["visual_evidence"]:
             raise ValueError(
                 "Rejected images must not provide evidence"
+            )
+
+    image = result.get("image_prediction") or {}
+
+    if image.get("model_version") == "v5":
+
+        if result["review_required"] is not True:
+
+            raise ValueError(
+                "V5 predictions require manual review"
+            )
+
+        if image.get(
+            "automatic_final_category_assignment"
+        ) is not False:
+
+            raise ValueError(
+                "V5 automatic category assignment is prohibited"
+            )
+
+        if not image.get("scope_accepted"):
+
+            if image.get("category") is not None:
+
+                raise ValueError(
+                    "Rejected V5 image must not suggest a category"
+                )
+
+            if image.get("category_scores"):
+
+                raise ValueError(
+                    "Rejected V5 image must not expose category scores"
+                )
+
+            if result["visual_evidence"]:
+
+                raise ValueError(
+                    "Rejected V5 image must not provide visual evidence"
+                )
+
+        else:
+
+            if image.get("image_status") != "review_required":
+
+                raise ValueError(
+                    "Invalid accepted V5 image status"
+                )
+
+            if image.get("category") not in CATEGORIES - {"bad_odour"}:
+
+                raise ValueError(
+                    "Invalid V5 image category"
+                )
+
+            scores = image.get("category_scores", {})
+
+            if set(scores) != CATEGORIES - {"bad_odour"}:
+
+                raise ValueError(
+                    "Invalid V5 category score keys"
+                )
+
+            if not all(
+                isfinite(score) and 0 <= score <= 1
+                for score in scores.values()
+            ):
+
+                raise ValueError(
+                    "Invalid V5 category scores"
+                )
+
+            if abs(sum(scores.values()) - 1.0) > 0.001:
+
+                raise ValueError(
+                    "V5 category scores are not normalized"
+                )
+
+
+    experimental = result.get(
+        "experimental_visual_evidence", []
+    )
+
+    if not isinstance(experimental, list):
+        raise ValueError(
+            "Experimental evidence must be a list."
+        )
+
+    if experimental:
+        from .evidence_safety import filter_visual_evidence
+
+        experimental_image = result.get("image_prediction")
+
+        if not experimental_image:
+            raise ValueError(
+                "Experimental evidence requires an image."
+            )
+
+        if result.get("review_required") is not True:
+            raise ValueError(
+                "Experimental evidence requires manual review."
+            )
+
+        if result.get("category") != experimental_image.get("category"):
+            raise ValueError(
+                "Experimental evidence category mismatch."
+            )
+
+        if result.get("decision_method") == "conflict_review":
+            raise ValueError(
+                "Conflicting predictions cannot provide evidence."
+            )
+
+        expected = filter_visual_evidence(
+            experimental_image,
+            experimental
+        )
+
+        if experimental != expected:
+            raise ValueError(
+                "Invalid experimental visual evidence."
+            )
+
+    image_for_safety = result.get("image_prediction") or {}
+
+    if image_for_safety.get("model_version") == "v5":
+        if result.get("visual_evidence"):
+            raise ValueError(
+                "V5 evidence must remain separate from legacy evidence."
             )
 
     return True

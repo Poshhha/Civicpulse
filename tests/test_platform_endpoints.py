@@ -26,6 +26,7 @@ def _officer(uid=None):
         "full_name": "Test Officer",
         "email": "officer@example.com",
         "role": "officer",
+        "government_scope": "MBPP",
         "is_active": True,
     }
 
@@ -141,8 +142,8 @@ def test_officer_analytics_and_nyc_reference(client, monkeypatch):
         {
             "complaint_id": uuid4(),
             "category": "pothole",
-            "region": "mainland",
-            "council": "MBSP",
+            "region": "island",
+            "council": "MBPP",
             "status": "submitted",
             "created_at": now - timedelta(hours=4),
             "updated_at": now - timedelta(hours=4),
@@ -162,7 +163,7 @@ def test_officer_analytics_and_nyc_reference(client, monkeypatch):
             return False
 
         def execute(self, sql, params=None):
-            pass
+            assert "c.council = %s" in sql and params[-1] == "MBPP"
 
         def fetchall(self):
             return rows
@@ -230,7 +231,7 @@ def test_officer_csv_export_sanitizes_and_excludes_pii(client, monkeypatch):
             return False
 
         def execute(self, sql, params=None):
-            pass
+            assert "c.council = %s" in sql and params[-1] == "MBPP"
 
         def fetchall(self):
             return rows

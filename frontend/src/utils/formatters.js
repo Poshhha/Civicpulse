@@ -10,6 +10,7 @@ export const CATEGORY_KEYS = [
 export const STATUS_KEYS = [
   'submitted',
   'under_review',
+  'awaiting_resident_response',
   'in_progress',
   'resolved',
   'rejected',
@@ -52,7 +53,9 @@ export function getSnapshotState(complaint, snapshotMap) {
   if (!snap) return { state: 'unanalysed', snapshot: null };
   const recordTime = complaint?.updated_at ? Date.parse(complaint.updated_at) : NaN;
   const snapTime = snap?.record_updated_at ? Date.parse(snap.record_updated_at) : NaN;
-  const outdated = Number.isFinite(recordTime) && Number.isFinite(snapTime) && recordTime !== snapTime;
+  const expired = isActiveStatus(complaint.status) && hoursWaiting(snap.saved_at) >= 24;
+  const outdated = snap.outdated || snap.record_changed || expired || !Number.isFinite(recordTime)
+    || !Number.isFinite(snapTime) || recordTime !== snapTime;
   return {
     state: outdated ? 'outdated' : 'current',
     snapshot: snap,
@@ -60,11 +63,11 @@ export function getSnapshotState(complaint, snapshotMap) {
 }
 
 export function isActiveStatus(status) {
-  return ['submitted', 'under_review', 'in_progress'].includes(status);
+  return ['submitted', 'under_review', 'awaiting_resident_response', 'in_progress'].includes(status);
 }
 
 export function isLiveComplaint(record) {
-  return record.data_origin === 'resident_submission' || record.data_origin === 'municipal_record';
+  return record.data_origin === 'resident_submission' || record.data_origin === 'municipal_record' || record.data_origin === 'synthetic';
 }
 
 export function hoursWaiting(createdAt) {

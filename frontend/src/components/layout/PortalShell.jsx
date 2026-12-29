@@ -1,3 +1,4 @@
+import { roleHome } from '../../utils/roleHome';
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
@@ -12,6 +13,8 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../ui/BrandLogo';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
+import NotificationBell from './NotificationBell';
+import ThemeSwitcher from '../ui/ThemeSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../context/ToastContext';
@@ -49,7 +52,7 @@ export default function PortalShell({
 
       <aside className={`cp-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'open' : ''}`}>
         <div className="cp-sidebar-brand">
-          <BrandLogo to={user?.role === 'officer' ? '/officer/overview' : '/resident/dashboard'} compact={collapsed} />
+          <BrandLogo to={roleHome(user)} compact={collapsed} />
           <button
             type="button"
             className="cp-btn cp-btn-ghost cp-btn-sm"
@@ -114,7 +117,7 @@ export default function PortalShell({
                   flexShrink: 0,
                 }}
               >
-                {user.role === 'officer' ? <Shield size={16} /> : <User size={16} />}
+                {user.role !== 'resident' ? <Shield size={16} /> : <User size={16} />}
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -131,7 +134,7 @@ export default function PortalShell({
             type="button"
             className="cp-nav-item"
             onClick={handleLogout}
-            style={{ color: '#fca5a5' }}
+            style={{ color: 'var(--color-critical)' }}
             title={collapsed ? t('nav.logout') : undefined}
           >
             <LogOut size={18} style={{ flexShrink: 0 }} />
@@ -167,6 +170,8 @@ export default function PortalShell({
                 <span>{refreshing ? t('common.refreshing') : t('common.refresh')}</span>
               </button>
             )}
+            {['resident', 'officer'].includes(user?.role) && <NotificationBell key={user.user_id} />}
+            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
         </header>

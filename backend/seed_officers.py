@@ -20,6 +20,9 @@ def create_officer():
     full_name = os.getenv("OFFICER_NAME")
     email = os.getenv("OFFICER_EMAIL")
     password = os.getenv("OFFICER_PASSWORD")
+    council = os.getenv("OFFICER_COUNCIL", "").upper()
+    if council not in ("MBPP", "MBSP"):
+        raise RuntimeError("Set OFFICER_COUNCIL to MBPP or MBSP.")
 
     if not full_name or not email or not password:
         raise RuntimeError(
@@ -41,16 +44,16 @@ def create_officer():
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute("""
-                SELECT user_id, role
+                SELECT user_id, role, government_scope
                 FROM public.users
                 WHERE LOWER(email) = LOWER(%s);
             """, (email,))
             existing_user = cursor.fetchone()
 
             if existing_user:
-                user_id, existing_role = existing_user
+                user_id, existing_role, scope = existing_user
 
-                if existing_role != "officer":
+                if existing_role != "officer" or scope not in (None, council):
                     raise RuntimeError(
                         "This email already belongs to a non-officer account. "
                         "Choose a different officer email."
@@ -60,20 +63,21 @@ def create_officer():
                     UPDATE public.users
                     SET full_name = %s,
                         password_hash = %s,
+                        government_scope = %s,
                         is_active = TRUE,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE user_id = %s;
-                """, (full_name, hashed_password, user_id))
+                """, (full_name, hashed_password, council, user_id))
 
                 logger.info("Existing officer account updated: %s", email)
 
             else:
                 cursor.execute("""
                     INSERT INTO public.users (
-                        user_id, full_name, email, password_hash, role, is_active
+                        user_id, full_name, email, password_hash, role, is_active, government_scope
                     )
-                    VALUES (%s, %s, %s, %s, 'officer', TRUE);
-                """, (uuid4(), full_name, email, hashed_password))
+                    VALUES (%s, %s, %s, %s, 'officer', TRUE, %s);
+                """, (uuid4(), full_name, email, hashed_password, council))
 
                 logger.info("Officer account created successfully: %s", email)
 

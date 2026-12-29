@@ -1,5 +1,6 @@
+import { useAuth } from '../../context/AuthContext';
 import React, { useMemo, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { Search, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, EmptyState, Skeleton, Alert } from '../../components/ui/Card';
 import { StatusBadge, PriorityBadge, CategoryBadge, AnalysisStateBadge } from '../../components/ui/Badge';
@@ -9,9 +10,14 @@ import { CATEGORY_KEYS, STATUS_KEYS, formatShortDate, getSnapshotState } from '.
 const PAGE_SIZE = 10;
 
 export default function ComplaintManagementPage() {
+  const { user } = useAuth();
   const { records, snapshotMap, loading, error } = useOutletContext();
   const { t, lang, formatRegion } = useI18n();
 
+  const [params] = useSearchParams();
+  const moduleId = params.get('module');
+  const moduleTitle = { photo: 'photoTitle', pattern: 'patternTitle', root_cause: 'rootCauseTitle', comeback: 'comebackTitle' }[moduleId];
+  const target = typeof moduleTitle === 'string' ? '?module=' + moduleId : '';
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [regionFilter, setRegionFilter] = useState('all');
@@ -37,6 +43,7 @@ export default function ComplaintManagementPage() {
     const toMs = dateTo ? Date.parse(`${dateTo}T23:59:59Z`) : null;
 
     const list = enriched.filter(({ record: r, snapInfo }) => {
+      if (target && r.status === 'rejected') return false;
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
       if (regionFilter !== 'all' && (r.region || '') !== regionFilter) return false;
       if (councilFilter !== 'all' && (r.council || '') !== councilFilter) return false;
@@ -86,7 +93,7 @@ export default function ComplaintManagementPage() {
 
     return list;
   }, [
-    enriched,
+    enriched, target,
     search,
     categoryFilter,
     regionFilter,
@@ -121,9 +128,10 @@ export default function ComplaintManagementPage() {
     <div className="cp-stack-lg">
       {error && <Alert variant="error">{error}</Alert>}
 
+      {target && <Alert variant="info">{t('ai.chooseComplaint')} - {t('ai.' + moduleTitle)}</Alert>}
       <Card title={t('officer.managementTitle')} subtitle={t('officer.managementSubtitle')}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
-          <div className="cp-field" style={{ gridColumn: 'span 2' }}>
+          <div className="cp-field" style={{ gridColumn: "1 / -1" }}>
             <label className="cp-label" htmlFor="off-search">{t('common.search')}</label>
             <div style={{ position: 'relative' }}>
               <Search size={15} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -160,8 +168,7 @@ export default function ComplaintManagementPage() {
             <label className="cp-label" htmlFor="off-cn">{t('officer.filterCouncil')}</label>
             <select id="off-cn" className="cp-select" value={councilFilter} onChange={(e) => { setCouncilFilter(e.target.value); setPage(1); }}>
               <option value="all">{t('common.all')}</option>
-              <option value="MBPP">MBPP</option>
-              <option value="MBSP">MBSP</option>
+              <option value={user.government_scope}>{user.government_scope}</option>
             </select>
           </div>
 
@@ -258,8 +265,8 @@ export default function ComplaintManagementPage() {
                 <tr key={r.complaint_id}>
                   <td className="cp-mono">{String(r.complaint_id).slice(0, 8)}…</td>
                   <td>
-                    <Link to={`/officer/complaints/${r.complaint_id}`} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {r.title}
+                    <Link to={`/officer/complaints/${r.complaint_id}${target}`} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {r.title} {['anonymous','identity_protected'].includes(r.reporting_mode) && <span className="cp-badge">{t(r.reporting_mode === 'anonymous' ? 'privacy.anonymous' : 'privacy.protected')}</span>}
                     </Link>
                     {r.address && (
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -284,7 +291,7 @@ export default function ComplaintManagementPage() {
                   <td style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{formatShortDate(r.created_at, lang)}</td>
                   <td>
                     <Link
-                      to={`/officer/complaints/${r.complaint_id}`}
+                      to={`/officer/complaints/${r.complaint_id}${target}`}
                       className="cp-btn cp-btn-secondary cp-btn-sm"
                       style={{ textDecoration: 'none' }}
                     >

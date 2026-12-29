@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.errors import UniqueViolation
 
 from backend.database import get_connection
+from backend.governance import effective_user, officer_scope
 from backend.auth import (
     hash_password,
     verify_password,
@@ -33,11 +34,13 @@ class LoginRequest(BaseModel):
 
 
 def public_user(user):
+    user = effective_user(user)
     return {
         "user_id": str(user["user_id"]),
         "full_name": user["full_name"],
         "email": user["email"],
         "role": user["role"],
+        "government_scope": user.get("government_scope"),
         "is_active": user["is_active"],
     }
 
@@ -117,7 +120,7 @@ def login(data: LoginRequest):
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute("""
                     SELECT user_id, full_name, email, password_hash,
-                           role, is_active
+                           role, government_scope, is_active
                     FROM public.users
                     WHERE LOWER(email) = LOWER(%s);
                 """, (email,))
@@ -134,6 +137,9 @@ def login(data: LoginRequest):
                 detail="Incorrect email or password."
             )
 
+        user = effective_user(user)
+        if user["role"] == "officer":
+            officer_scope(user)
         token = create_access_token(user)
 
         return {

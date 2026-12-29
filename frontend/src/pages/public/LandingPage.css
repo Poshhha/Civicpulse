@@ -1,0 +1,141 @@
+
+/* CivicPulse public homepage — mobile responsiveness */
+
+@media (max-width: 960px) {
+  .cp-landing-page {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  .cp-landing-hero-inner {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 28px !important;
+    padding: 44px 22px !important;
+  }
+
+  .cp-landing-hero-copy {
+    min-width: 0;
+  }
+
+  .cp-landing-map {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cp-landing-section {
+    padding: 48px 22px !important;
+  }
+
+  .cp-landing-section-inner {
+    padding: 48px 22px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-landing-hero-inner {
+    padding: 34px 16px !important;
+    gap: 24px !important;
+  }
+
+  .cp-landing-hero-copy h1 {
+    font-size: clamp(30px, 9vw, 39px) !important;
+    line-height: 1.12 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .cp-landing-hero-copy > p {
+    font-size: 15px !important;
+    line-height: 1.7 !important;
+  }
+
+  .cp-landing-hero-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+    width: 100%;
+  }
+
+  .cp-landing-hero-actions a {
+    width: 100%;
+    justify-content: center;
+    min-height: 46px;
+  }
+
+  .cp-landing-coverage {
+    padding: 14px !important;
+  }
+
+  .cp-landing-map {
+    padding: 12px !important;
+  }
+
+  .cp-landing-map svg {
+    width: 100%;
+    height: auto;
+  }
+
+  .cp-landing-section,
+  .cp-landing-section-inner {
+    padding: 42px 16px !important;
+  }
+
+  .cp-landing-section-heading {
+    margin-bottom: 22px !important;
+  }
+
+  .cp-landing-section-heading h2 {
+    font-size: 23px !important;
+    line-height: 1.25;
+  }
+
+  .cp-landing-section-heading p {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .cp-landing-card {
+    min-width: 0;
+    padding: 17px;
+  }
+
+  .cp-landing-card h3 {
+    font-size: 15px !important;
+    line-height: 1.4;
+  }
+
+  .cp-landing-card p {
+    font-size: 13px !important;
+    line-height: 1.65 !important;
+  }
+
+  .cp-landing-footer {
+    padding: 24px 16px !important;
+  }
+
+  .cp-landing-footer-inner {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 20px !important;
+  }
+
+  .cp-landing-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .cp-landing-hero-inner {
+    padding: 28px 13px !important;
+  }
+
+  .cp-landing-section,
+  .cp-landing-section-inner {
+    padding: 34px 13px !important;
+  }
+
+  .cp-landing-map {
+    padding: 9px !important;
+  }
+}

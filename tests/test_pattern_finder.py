@@ -93,3 +93,25 @@ def test_training_pipeline(sample,tmp_path):
 
 def test_category_matrix():
     m=np.array(load_compatibility()['matrix']); assert m.shape==(6,6) and np.allclose(m,m.T) and np.all(np.diag(m)==1) and np.all((m>=0)&(m<=1))
+
+
+def test_live_pair_both_directions_and_historical_cutoff():
+    a = complaint('older', data_origin='resident_submission')
+    b = dict(a, complaint_id='newer', created_at='2026-09-02T10:00:00+08:00')
+    live = '2026-09-15T10:00:00+08:00'
+    invalid = [dict(b, complaint_id='late', created_at=live),
+               dict(b, complaint_id='rejected', status='rejected'),
+               dict(b, complaint_id='far', latitude=5.5),
+               dict(b, complaint_id='missing', longitude=None),
+               dict(b, complaint_id='synthetic', data_origin='synthetic'),
+               dict(b, complaint_id='future', created_at='2026-09-16T10:00:00+08:00')]
+    finder = engine()
+    assert not finder.find(a, [b])['related_complaints']
+    for current, other in [(a, b), (b, a)]:
+        result = finder.find(current, [current, other, other, *invalid], live_at=live)
+        match, = result['related_complaints']
+        assert match['complaint']['complaint_id'] == other['complaint_id']
+        assert match['matching_factors']['hours_apart'] == 24 and match['explanation']
+    closed = dict(a, status='resolved', resolved_at='2026-09-01T11:00:00+08:00')
+    assert not finder.find(closed, [b], live_at=live)['related_complaints']
+    assert not finder.find(b, [closed], live_at=live)['related_complaints']

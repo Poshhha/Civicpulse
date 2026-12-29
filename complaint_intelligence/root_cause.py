@@ -16,7 +16,7 @@ CATEGORIES = {'blocked_drain','flooding','pothole','illegal_dumping','streetligh
 WEIGHTS = {'category': 0.15, 'visual': 0.30, 'text': 0.35, 'related': 0.10, 'history': 0.10}
 # Starting heuristics; tune only on held-out development data.
 MIN_SIGNAL = 0.32
-NEGATION = re.compile(r"\b(?:no|not|never|without|neither|nor|isn't|aren't|wasn't|weren't|don't|doesn't|didn't)\b", re.I)
+NEGATION = re.compile(r"\b(?:no|not|never|without|neither|nor|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|tiada|tidak|tak|bukan|tanpa|belum)\b", re.I)
 
 def load_knowledge(path=KB_PATH):
     rows = json.loads(Path(path).read_text(encoding='utf-8'))
@@ -35,7 +35,7 @@ def tokens(text):
     return set(re.findall(r'[a-z0-9]+',text.lower()))
 
 def clauses(text):
-    return [s.strip() for s in re.split(r'[.!?;\n]+|\b(?:but|however)\b',text,flags=re.I) if s.strip()]
+    return [s.strip() for s in re.split(r'[.!?;\n]+|\b(?:but|however|tetapi|tapi|namun)\b',text,flags=re.I) if s.strip()]
 
 def lexical(a,b):
     # Baseline only: overlap coefficient penalises irrelevant terms less than Jaccard.
@@ -87,6 +87,7 @@ def context_records(current, records, history=False):
     if origin is None or not timestamp: return out
     now=_time(timestamp)
     for r in records or []:
+        if r.get('status') == 'rejected': continue
         rid=r.get('complaint_id')
         if not rid or rid==current.get('complaint_id') or rid in seen: continue
         if r.get('data_origin') not in ('synthetic','resident_submission','municipal_record'): continue
@@ -198,7 +199,7 @@ def rank_hypotheses(complaints: dict, knowledge_base=None, *, similarity=None, n
         category=predictions.get(cat,0.)
         factors={'category':category,'visual':visual,'text':text,'related':rel,'history':hist}
         # Normalize only over available channels; category/contexts cannot alone create a supported hypothesis.
-        active={'category':bool(predictions),'visual':bool(present),'text':bool(positive),'related':bool(nearby),'history':bool(past)}
+        active={'category':bool(predictions),'visual':bool(present),'text':bool(positive),'related':bool(rel),'history':bool(confirmed)}
         denom=sum(WEIGHTS[k] for k,v in active.items() if v)
         base=sum(WEIGHTS[k]*factors[k] for k,v in active.items() if v)/denom if denom else 0.
         penalty=min(.75,.45*len(contradicting)+.12*len(opposed))

@@ -291,49 +291,20 @@ class VisualEvidenceExtractor:
         candidates = [
             label
             for label in CATEGORY_EVIDENCE[category]
-            if label in self.labels
+            if label in self.labels and label in EVIDENCE_PROMPTS
         ]
 
         observations = []
 
-        for label in candidates:
+        # Batch the image once and retain independent positive/negative softmax pairs.
+        prompts = [f"A photograph of {phrase}" for label in candidates for phrase in EVIDENCE_PROMPTS[label]]
+        inputs = self.processor(text=prompts, images=image, return_tensors="pt",
+                                padding=True, truncation=True).to(self.device)
+        with torch.inference_mode():
+            logits = self.model(**inputs).logits_per_image.reshape(-1, 2)
+            scores = logits.softmax(dim=1)[:, 0].cpu().tolist()
 
-            phrase = label.replace("_", " ")
-
-            positive, negative = EVIDENCE_PROMPTS.get(
-                label,
-                (
-                    f"a scene showing visible {phrase}",
-                    f"a scene without visible {phrase}"
-                )
-            )
-
-            prompts = [
-                f"A photograph of {positive}",
-                f"A photograph of {negative}"
-            ]
-
-            inputs = self.processor(
-                text=prompts,
-                images=image,
-                return_tensors="pt",
-                padding=True,
-                truncation=True
-            ).to(self.device)
-
-            with torch.inference_mode():
-
-                outputs = self.model(**inputs)
-
-                scores = (
-                    outputs.logits_per_image
-                    .softmax(dim=1)[0]
-                    .cpu()
-                    .tolist()
-                )
-
-            score = scores[0]
-
+        for label, score in zip(candidates, scores):
             observations.append({
                 "label": label,
                 "score": round(score, 5),

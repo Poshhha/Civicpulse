@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel
 
 from backend.auth import require_role
+from backend.governance import officer_scope
 from backend.database import get_connection
 
 
@@ -39,9 +40,9 @@ def list_notes(complaint_id: UUID, response: Response, current_user: dict = Depe
                 FROM public.complaints c
                 LEFT JOIN public.complaint_notes n ON n.complaint_id = c.complaint_id
                 LEFT JOIN public.users u ON u.user_id = n.officer_id
-                WHERE c.complaint_id = %s
+                WHERE c.complaint_id = %s AND c.council = %s AND c.data_origin IN ('resident_submission','municipal_record','synthetic')
                 ORDER BY n.created_at, n.note_id
-            ''', (complaint_id,))
+            ''', (complaint_id, officer_scope(current_user)))
             rows = cur.fetchall()
     except psycopg.Error as error:
         raise database_error(error) from error
@@ -63,9 +64,9 @@ def add_note(complaint_id: UUID, body: NoteCreate, response: Response, current_u
             cur.execute('''
                 INSERT INTO public.complaint_notes (note_id, complaint_id, officer_id, note_text)
                 SELECT %s, c.complaint_id, %s, %s
-                FROM public.complaints c WHERE c.complaint_id = %s
+                FROM public.complaints c WHERE c.complaint_id = %s AND c.council = %s AND c.data_origin IN ('resident_submission','municipal_record','synthetic')
                 RETURNING note_id, note_text, created_at
-            ''', (uuid4(), current_user['user_id'], note_text, complaint_id))
+            ''', (uuid4(), current_user['user_id'], note_text, complaint_id, officer_scope(current_user)))
             note = cur.fetchone()
     except psycopg.Error as error:
         raise database_error(error) from error
@@ -87,9 +88,9 @@ def list_status_history(complaint_id: UUID, response: Response, current_user: di
                 FROM public.complaints c
                 LEFT JOIN public.complaint_status_history h ON h.complaint_id = c.complaint_id
                 LEFT JOIN public.users u ON %s AND u.user_id = h.changed_by
-                WHERE c.complaint_id = %s AND (%s OR c.user_id = %s)
+                WHERE c.complaint_id = %s AND ((%s AND c.council = %s AND c.data_origin IN ('resident_submission','municipal_record','synthetic')) OR (NOT %s AND c.data_origin IN ('resident_submission','municipal_record') AND c.user_id = %s))
                 ORDER BY h.changed_at, h.history_id
-            ''', (is_officer, complaint_id, is_officer, current_user['user_id']))
+            ''', (is_officer, complaint_id, is_officer, officer_scope(current_user) if is_officer else None, is_officer, current_user['user_id']))
             rows = cur.fetchall()
     except psycopg.Error as error:
         raise database_error(error) from error

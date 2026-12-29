@@ -85,3 +85,14 @@ def test_invalid_scores():
 
 def test_schema_counts():
     assert len(load_knowledge())==50
+
+
+def test_unrelated_and_unverified_context_does_not_dilute_score():
+    x = payload('blocked_drain', '', ('rubbish_in_drain', 'blocked_grate'))
+    baseline = rank_hypotheses(x)['hypotheses'][0]
+    unrelated = dict(complaint_id='near', category='streetlight_out', latitude=5.4101,
+                     longitude=100.33, created_at='2026-11-30T12:00:00+08:00', data_origin='synthetic')
+    past = dict(unrelated, complaint_id='past', created_at='2026-10-30T12:00:00+08:00')
+    rejected = dict(unrelated, complaint_id='invalid', category='illegal_dumping', status='rejected')
+    found = rank_hypotheses(x, nearby_complaints=[unrelated, rejected], history=[past])
+    assert found['hypotheses'][0] == baseline

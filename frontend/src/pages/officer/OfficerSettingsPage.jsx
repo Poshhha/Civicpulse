@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Alert } from '../../components/ui/Card';
+import MailSettings from '../../components/ui/MailSettings';
 import LanguageSwitcher from '../../components/ui/LanguageSwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n';
@@ -28,7 +29,7 @@ export default function OfficerSettingsPage() {
           </div>
           <div className="cp-card-elevated cp-flex-between">
             <span style={{ color: 'var(--text-secondary)' }}>{t('resident.accountRole')}</span>
-            <span className="cp-badge cp-badge-cyan">{t('officer.portalLabel')}</span>
+            <span className="cp-badge cp-badge-cyan">{user?.government_scope} · {t('officer.portalLabel')}</span>
           </div>
           <div className="cp-card-elevated cp-flex-between">
             <span style={{ color: 'var(--text-secondary)' }}>{t('common.languageLabel')}</span>
@@ -45,6 +46,7 @@ export default function OfficerSettingsPage() {
         </div>
       </Card>
 
+      <MailSettings />
       <Alert variant="info">{t('common.disclaimerAcademic')}</Alert>
     </div>
   );

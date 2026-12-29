@@ -1,0 +1,47 @@
+{
+  "model_version": "v5",
+  "pipeline": "V5-A",
+  "policy_version": "v3-pilot",
+  "deployment_status": "experimental_review_assisted",
+  "feature_extractor": {
+    "name": "openai/clip-vit-base-patch32",
+    "dimensions": 512,
+    "normalization": "L2"
+  },
+  "scope_classifier": {
+    "filename": "scope_classifier.joblib",
+    "type": "LogisticRegression",
+    "C": 10,
+    "threshold": 0.0,
+    "score_type": "raw_decision_score",
+    "supported_label": 1,
+    "unsupported_label": 0,
+    "sha256": "bb1a54c72e38b2611cf0e4e51540a88deb97abd51c74dccadbf89e154821e850"
+  },
+  "category_classifier": {
+    "filename": "image_classifier.joblib",
+    "type": "LogisticRegression",
+    "source_version": "v3",
+    "score_type": "uncalibrated_model_score",
+    "classes": [
+      "blocked_drain",
+      "flooding",
+      "illegal_dumping",
+      "pothole",
+      "streetlight_out"
+    ],
+    "sha256": "3dbcb5d1949b31d6e223bcc9ed23708bf6849b2b23debdce8298707cfeb7b349"
+  },
+  "policy": {
+    "scope_gate_enabled": true,
+    "legacy_clip_scope_gate_enabled": false,
+    "legacy_category_threshold_enabled": false,
+    "manual_review_required": true,
+    "allow_text_fallback": true,
+    "block_complaint_submission": false,
+    "automatic_final_category_assignment": false
+  },
+  "quality_policy": "provisional",
+  "fresh_holdout_required": true,
+  "independent_test": null
+}

@@ -3,7 +3,7 @@ import { Gauge, AlertTriangle, Clock } from 'lucide-react';
 import { Card, Alert } from '../ui/Card';
 import { PriorityBadge } from '../ui/Badge';
 import { useI18n } from '../../i18n';
-import { formatDateTime, formatNumber } from '../../utils/formatters';
+import { formatDateTime, formatDurationHours, hoursWaiting, isActiveStatus, formatNumber } from '../../utils/formatters';
 
 const LEVEL_COLORS = {
   low: 'var(--accent-teal)',
@@ -12,7 +12,7 @@ const LEVEL_COLORS = {
   critical: 'var(--color-critical)',
 };
 
-export default function SmartPriorityPanel({ data }) {
+export default function SmartPriorityPanel({ data, record }) {
   const { t, lang, formatAiStatus } = useI18n();
 
   if (!data) {
@@ -50,7 +50,7 @@ export default function SmartPriorityPanel({ data }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Gauge size={22} style={{ color: LEVEL_COLORS[data.level] || 'var(--accent-cyan)' }} />
                 <div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{t('ai.priorityScore')}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{t('ai.savedScore')}</div>
                   <div style={{ fontSize: 28, fontWeight: 800 }}>
                     {score.toFixed(1)} <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>/ 100</span>
                   </div>
@@ -74,6 +74,9 @@ export default function SmartPriorityPanel({ data }) {
                 <Clock size={14} />
                 <strong>{t('ai.waitingHours')}:</strong> {formatNumber(data.waiting_hours, 1)} h
               </span>
+              {isActiveStatus(record.status) && (
+                <span><strong>{t('ai.liveWait')}</strong> {formatDurationHours(hoursWaiting(record.created_at), lang)}</span>
+              )}
               {data.as_of && (
                 <span>
                   {t('common.asOf', { date: formatDateTime(data.as_of, lang) })}
